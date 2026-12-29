@@ -4,24 +4,24 @@
 @file server.h General server configuration variables and routines
 */
 
+#include <event2/util.h> /* struct timeval */
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <threads.h>
-#include <event2/util.h> /* struct timeval */
 #include "job.h"
-#include <stdatomic.h>
 
 struct event_base;
 struct evconnlistener;
 struct bufferevent;
 struct client;
 
-#define MAX_WELCOMEMSG_LEN        1024
-#define MAX_SERVER_NAME_LEN        64
-#define MAX_SERVER_DESCR_LEN            64
-#define MAX_SEARCH_FILES                200
-#define MAX_SEARCH_NODES                256
-#define MAX_PACKET_SIZE                 (300*1024)
+#define MAX_WELCOMEMSG_LEN   1024
+#define MAX_SERVER_NAME_LEN  64
+#define MAX_SERVER_DESCR_LEN 64
+#define MAX_SEARCH_FILES     200
+#define MAX_SEARCH_NODES     256
+#define MAX_PACKET_SIZE      (300 * 1024)
 
 struct server_config {
     /* listen ip address */
@@ -79,7 +79,7 @@ struct server_config {
     size_t max_searches_limit;
 
     /* allow lowid clients flag */
-    bool allow_lowid:1;
+    bool allow_lowid : 1;
 };
 
 struct server_instance {

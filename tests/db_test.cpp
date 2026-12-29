@@ -14,7 +14,7 @@ using testing::ElementsAre;
 using testing::UnorderedElementsAre;
 
 class Db : public testing::Test {
-protected:
+  protected:
     void SetUp() override
     {
         // connections belong to threads; the one which creates the database keeps it alive
@@ -109,11 +109,20 @@ protected:
                 evbuffer_copyout(buf, &hdr, sizeof(hdr));
                 evbuffer_drain(buf, sizeof(hdr) - 1 + hdr.name_len);
                 switch (hdr.type) {
-                    case TT_STRING: evbuffer_remove(buf, &len, sizeof(len)); break;
-                    case TT_UINT16: len = 2; break;
-                    case TT_UINT32: len = 4; break;
-                    case TT_UINT64: len = 8; break;
-                    default: ADD_FAILURE() << "unexpected tag type " << int(hdr.type);
+                case TT_STRING:
+                    evbuffer_remove(buf, &len, sizeof(len));
+                    break;
+                case TT_UINT16:
+                    len = 2;
+                    break;
+                case TT_UINT32:
+                    len = 4;
+                    break;
+                case TT_UINT64:
+                    len = 8;
+                    break;
+                default:
+                    ADD_FAILURE() << "unexpected tag type " << int(hdr.type);
                 }
                 evbuffer_drain(buf, len);
             }
@@ -136,7 +145,7 @@ protected:
 
     struct client owner_ = {};
 
-private:
+  private:
     std::deque<struct search_node> nodes_;
     std::deque<std::string> strings_;
 };

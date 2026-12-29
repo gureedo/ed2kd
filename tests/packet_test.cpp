@@ -3,7 +3,7 @@
 #include "bytes.hpp"
 
 class SearchFile : public testing::Test {
-protected:
+  protected:
     SearchFile()
     {
         file_.hash = reinterpret_cast<const unsigned char *>(hash_.data());
@@ -30,22 +30,28 @@ protected:
 
     Bytes expected(uint32_t tag_count) const
     {
-        return Bytes().raw(hash_).u32(0x01020304).u16(4662).u32(tag_count)
-                .tag(TT_STRING, TN_FILENAME).str("a.mp3")
-                .tag(TT_UINT64, TN_FILESIZE).u64(file_.size)
-                .tag(TT_STRING, TN_FILEFORMAT).str("mp3")
-                .tag(TT_UINT32, TN_SOURCES).u32(file_.srcavail)
-                .tag(TT_UINT32, TN_COMPLETE_SOURCES).u32(file_.srccomplete);
+        return Bytes()
+            .raw(hash_)
+            .u32(0x01020304)
+            .u16(4662)
+            .u32(tag_count)
+            .tag(TT_STRING, TN_FILENAME)
+            .str("a.mp3")
+            .tag(TT_UINT64, TN_FILESIZE)
+            .u64(file_.size)
+            .tag(TT_STRING, TN_FILEFORMAT)
+            .str("mp3")
+            .tag(TT_UINT32, TN_SOURCES)
+            .u32(file_.srcavail)
+            .tag(TT_UINT32, TN_COMPLETE_SOURCES)
+            .u32(file_.srccomplete);
     }
 
     const std::string hash_ = hash_of('h');
     struct search_file file_ = {};
 };
 
-TEST_F(SearchFile, RequiredTags)
-{
-    EXPECT_EQ(expected(5).get(), write());
-}
+TEST_F(SearchFile, RequiredTags) { EXPECT_EQ(expected(5).get(), write()); }
 
 TEST_F(SearchFile, MediaTags)
 {
@@ -54,9 +60,14 @@ TEST_F(SearchFile, MediaTags)
     file_.media_codec = "lame";
     file_.media_codec_len = 4;
     EXPECT_EQ(expected(8)
-                      .tag(TT_UINT32, TNS_MEDIA_LENGTH).u32(100)
-                      .tag(TT_UINT32, TNS_MEDIA_BITRATE).u32(320)
-                      .tag(TT_STRING, TNS_MEDIA_CODEC).str("lame").get(), write());
+                  .tag(TT_UINT32, TNS_MEDIA_LENGTH)
+                  .u32(100)
+                  .tag(TT_UINT32, TNS_MEDIA_BITRATE)
+                  .u32(320)
+                  .tag(TT_STRING, TNS_MEDIA_CODEC)
+                  .str("lame")
+                  .get(),
+              write());
 }
 
 // high byte: percentage of sources which rated the file, low byte: average rating * 51
@@ -87,6 +98,6 @@ TEST(PacketBuffer, StringIsTruncatedButSkippedCompletely)
     EXPECT_EQ(42, next);
     return;
 
-    malformed:
+malformed:
     FAIL();
 }

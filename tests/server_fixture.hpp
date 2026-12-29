@@ -8,10 +8,10 @@
 #include "bytes.hpp"
 
 class MockDb {
-public:
+  public:
     MOCK_METHOD(bool, share_files, (const struct pub_file *files, size_t count, const struct client *owner));
     MOCK_METHOD(bool, remove_source, (const struct client *owner));
-    MOCK_METHOD(bool, search_files, (struct search_node *root, struct evbuffer *buf, size_t *count));
+    MOCK_METHOD(bool, search_files, (struct search_node * root, struct evbuffer *buf, size_t *count));
     MOCK_METHOD(bool, get_sources, (const unsigned char *hash, struct file_source *sources, uint8_t *size));
 
     static MockDb *instance;
@@ -26,7 +26,7 @@ struct Packet {
 @brief client connected to the server by a pair of bufferevents, database is mocked
 */
 class ServerTest : public testing::Test {
-protected:
+  protected:
     void SetUp() override;
 
     void TearDown() override;
@@ -44,7 +44,7 @@ protected:
     struct server_config cfg_ = {};
     struct client *clnt_ = nullptr;
 
-private:
+  private:
     void flush();
 
     struct bufferevent *peer_ = nullptr;

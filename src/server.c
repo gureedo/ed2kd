@@ -1,23 +1,23 @@
 #include "server.h"
 #include <assert.h>
-#include <stdlib.h>
-#include <string.h>
-#include <event2/event.h>
 #include <event2/buffer.h>
 #include <event2/bufferevent.h>
+#include <event2/event.h>
+#include <stdlib.h>
+#include <string.h>
 #include <utlist.h>
 #include <zlib.h>
 
-#include "ed2k_proto.h"
-#include "packet.h"
 #include "client.h"
-#include "portcheck.h"
 #include "db.h"
+#include "ed2k_proto.h"
 #include "log.h"
+#include "packet.h"
+#include "portcheck.h"
 
 int server_base_worker(void *arg)
 {
-    struct event_base *evbase = (struct event_base *) arg;
+    struct event_base *evbase = (struct event_base *)arg;
 
     if (event_base_loop(evbase, EVLOOP_NO_EXIT_ON_EMPTY) < 0) {
         ED2KD_LOGERR("loop finished with error");
@@ -53,7 +53,7 @@ static bool process_login_request(struct packet_buffer *pb, struct client *clnt)
     PB_READ_UINT32(pb, tag_count);
 
     for (; tag_count > 0; --tag_count) {
-        const struct tag_header *tag_hdr = (struct tag_header *) pb->ptr;
+        const struct tag_header *tag_hdr = (struct tag_header *)pb->ptr;
 
         PB_CHECK(PB_HAS(pb, sizeof(*tag_hdr)));
 
@@ -66,42 +66,42 @@ static bool process_login_request(struct packet_buffer *pb, struct client *clnt)
         PB_SKIP_TAGHDR(pb, tag_hdr);
 
         switch (*tag_hdr->name) {
-            case TN_NAME: {
-                PB_CHECK(TT_STRING == tag_hdr->type);
-                clnt->nick_len = MAX_NICK_LEN;
-                PB_READ_STRING(pb, clnt->nick, clnt->nick_len);
-                clnt->nick[clnt->nick_len] = 0;
-                break;
-            }
+        case TN_NAME: {
+            PB_CHECK(TT_STRING == tag_hdr->type);
+            clnt->nick_len = MAX_NICK_LEN;
+            PB_READ_STRING(pb, clnt->nick, clnt->nick_len);
+            clnt->nick[clnt->nick_len] = 0;
+            break;
+        }
 
-            case TN_PORT:
-                PB_CHECK(TT_UINT16 == tag_hdr->type);
-                PB_READ_UINT16(pb, clnt->port);
-                break;
+        case TN_PORT:
+            PB_CHECK(TT_UINT16 == tag_hdr->type);
+            PB_READ_UINT16(pb, clnt->port);
+            break;
 
-            case TN_VERSION: {
-                uint32_t ver;
-                PB_CHECK(TT_UINT32 == tag_hdr->type);
-                PB_READ_UINT32(pb, ver);
-                PB_CHECK(EDONKEYVERSION == ver);
-                break;
-            }
+        case TN_VERSION: {
+            uint32_t ver;
+            PB_CHECK(TT_UINT32 == tag_hdr->type);
+            PB_READ_UINT32(pb, ver);
+            PB_CHECK(EDONKEYVERSION == ver);
+            break;
+        }
 
-            case TN_SERVER_FLAGS:
-                PB_CHECK(TT_UINT32 == tag_hdr->type);
-                PB_READ_UINT32(pb, clnt->tcp_flags);
-                break;
+        case TN_SERVER_FLAGS:
+            PB_CHECK(TT_UINT32 == tag_hdr->type);
+            PB_READ_UINT32(pb, clnt->tcp_flags);
+            break;
 
-            case TN_EMULE_VERSION: {
-                uint32_t emule_ver;
-                (void) emule_ver;
-                PB_CHECK(TT_UINT32 == tag_hdr->type);
-                PB_READ_UINT32(pb, emule_ver);
-                break;
-            }
+        case TN_EMULE_VERSION: {
+            uint32_t emule_ver;
+            (void)emule_ver;
+            PB_CHECK(TT_UINT32 == tag_hdr->type);
+            PB_READ_UINT32(pb, emule_ver);
+            break;
+        }
 
-            default:
-                PB_CHECK(0);
+        default:
+            PB_CHECK(0);
         }
     }
 
@@ -111,7 +111,7 @@ static bool process_login_request(struct packet_buffer *pb, struct client *clnt)
 
     return true;
 
-    malformed:
+malformed:
     return false;
 }
 
@@ -132,7 +132,7 @@ static bool process_offer_files(struct packet_buffer *pb, struct client *clnt)
     i = count;
     // todo: limit total files count on server
 
-    cur_file = files = (struct pub_file *) calloc(count, sizeof(*files));
+    cur_file = files = (struct pub_file *)calloc(count, sizeof(*files));
 
     while (i-- > 0) {
         uint32_t tag_count, id;
@@ -150,7 +150,7 @@ static bool process_offer_files(struct packet_buffer *pb, struct client *clnt)
         PB_READ_UINT32(pb, tag_count);
 
         for (; tag_count > 0; --tag_count) {
-            struct tag_header *tag_hdr = (struct tag_header *) pb->ptr;
+            struct tag_header *tag_hdr = (struct tag_header *)pb->ptr;
 
             PB_CHECK(PB_HAS(pb, sizeof(*tag_hdr)));
 
@@ -189,53 +189,53 @@ static bool process_offer_files(struct packet_buffer *pb, struct client *clnt)
             } else {
                 switch (*tag_hdr->name) {
 
-                    case TN_FILENAME:
-                        PB_CHECK(TT_STRING == tag_hdr->type);
-                        cur_file->name_len = MAX_FILENAME_LEN;
-                        PB_READ_STRING(pb, cur_file->name, cur_file->name_len);
-                        cur_file->name[cur_file->name_len] = 0;
-                        break;
+                case TN_FILENAME:
+                    PB_CHECK(TT_STRING == tag_hdr->type);
+                    cur_file->name_len = MAX_FILENAME_LEN;
+                    PB_READ_STRING(pb, cur_file->name, cur_file->name_len);
+                    cur_file->name[cur_file->name_len] = 0;
+                    break;
 
-                    // low and high parts come in any order
-                    case TN_FILESIZE: {
-                        uint32_t size_lo;
-                        PB_CHECK(TT_UINT32 == tag_hdr->type);
-                        PB_READ_UINT32(pb, size_lo);
-                        cur_file->size = (cur_file->size & ~(uint64_t) UINT32_MAX) | size_lo;
-                        break;
+                // low and high parts come in any order
+                case TN_FILESIZE: {
+                    uint32_t size_lo;
+                    PB_CHECK(TT_UINT32 == tag_hdr->type);
+                    PB_READ_UINT32(pb, size_lo);
+                    cur_file->size = (cur_file->size & ~(uint64_t)UINT32_MAX) | size_lo;
+                    break;
+                }
+
+                case TN_FILESIZE_HI: {
+                    uint32_t size_hi;
+                    PB_CHECK(TT_UINT32 == tag_hdr->type);
+                    PB_READ_UINT32(pb, size_hi);
+                    cur_file->size = (uint64_t)size_hi << 32 | (cur_file->size & UINT32_MAX);
+                    break;
+                }
+
+                case TN_FILERATING:
+                    PB_CHECK(TT_UINT32 == tag_hdr->type);
+                    PB_READ_UINT32(pb, cur_file->rating);
+                    if (cur_file->rating > 5) {
+                        cur_file->rating = 5;
                     }
+                    break;
 
-                    case TN_FILESIZE_HI: {
-                        uint32_t size_hi;
-                        PB_CHECK(TT_UINT32 == tag_hdr->type);
-                        PB_READ_UINT32(pb, size_hi);
-                        cur_file->size = (uint64_t) size_hi << 32 | (cur_file->size & UINT32_MAX);
-                        break;
-                    }
-
-                    case TN_FILERATING:
-                        PB_CHECK(TT_UINT32 == tag_hdr->type);
-                        PB_READ_UINT32(pb, cur_file->rating);
-                        if (cur_file->rating > 5) {
-                            cur_file->rating = 5;
-                        }
-                        break;
-
-                    case TN_FILETYPE:
-                        if (TT_UINT32 == tag_hdr->type) {
-                            PB_READ_UINT32(pb, cur_file->type);
-                        } else if (TT_STRING == tag_hdr->type) {
-                            uint16_t len;
-                            PB_READ_UINT16(pb, len);
-                            cur_file->type = get_ed2k_file_type((const char *) pb->ptr, len);
-                            PB_SEEK(pb, len);
-                        } else {
-                            PB_CHECK(0);
-                        }
-                        break;
-
-                    default:
+                case TN_FILETYPE:
+                    if (TT_UINT32 == tag_hdr->type) {
+                        PB_READ_UINT32(pb, cur_file->type);
+                    } else if (TT_STRING == tag_hdr->type) {
+                        uint16_t len;
+                        PB_READ_UINT16(pb, len);
+                        cur_file->type = get_ed2k_file_type((const char *)pb->ptr, len);
+                        PB_SEEK(pb, len);
+                    } else {
                         PB_CHECK(0);
+                    }
+                    break;
+
+                default:
+                    PB_CHECK(0);
                 }
             }
         }
@@ -248,7 +248,7 @@ static bool process_offer_files(struct packet_buffer *pb, struct client *clnt)
 
     return true;
 
-    malformed:
+malformed:
     free(files);
     return false;
 }
@@ -266,7 +266,7 @@ static bool process_search_request(struct packet_buffer *pb, struct client *clnt
             if (!n->left) {
                 struct search_node *new_node;
                 PB_CHECK(node_count++ < MAX_SEARCH_NODES);
-                new_node = (struct search_node *) alloca(sizeof(struct search_node));
+                new_node = (struct search_node *)alloca(sizeof(struct search_node));
                 memset(new_node, 0, sizeof(struct search_node));
                 new_node->parent = n;
                 n->left = new_node;
@@ -275,7 +275,7 @@ static bool process_search_request(struct packet_buffer *pb, struct client *clnt
             } else if (!n->right) {
                 struct search_node *new_node;
                 PB_CHECK(node_count++ < MAX_SEARCH_NODES);
-                new_node = (struct search_node *) alloca(sizeof(struct search_node));
+                new_node = (struct search_node *)alloca(sizeof(struct search_node));
                 memset(new_node, 0, sizeof(struct search_node));
                 new_node->parent = n;
                 n->right = new_node;
@@ -307,7 +307,7 @@ static bool process_search_request(struct packet_buffer *pb, struct client *clnt
                 n->type = ST_STRING;
                 PB_SEEK(pb, 1);
                 PB_READ_UINT16(pb, n->str_len);
-                n->str_val = (const char *) pb->ptr;
+                n->str_val = (const char *)pb->ptr;
                 PB_SEEK(pb, n->str_len);
                 n->string_term = 1;
 
@@ -316,7 +316,7 @@ static bool process_search_request(struct packet_buffer *pb, struct client *clnt
                 uint8_t tail2;
                 PB_SEEK(pb, 1);
                 PB_READ_UINT16(pb, n->str_len);
-                n->str_val = (const char *) pb->ptr;
+                n->str_val = (const char *)pb->ptr;
                 PB_SEEK(pb, n->str_len);
                 PB_READ_UINT16(pb, tail1);
                 PB_READ_UINT8(pb, tail2);
@@ -361,7 +361,6 @@ static bool process_search_request(struct packet_buffer *pb, struct client *clnt
             } else {
                 PB_CHECK(0);
             }
-
         }
 
         n = n->parent;
@@ -370,7 +369,7 @@ static bool process_search_request(struct packet_buffer *pb, struct client *clnt
     client_search_files(clnt, &root);
     return true;
 
-    malformed:
+malformed:
     return false;
 }
 
@@ -379,69 +378,69 @@ static bool process_packet(struct packet_buffer *pb, uint8_t opcode, struct clie
     PB_CHECK(clnt->portcheck_finished || (OP_LOGINREQUEST == opcode));
 
     switch (opcode) {
-        case OP_LOGINREQUEST:
-            /* client already logged in or waits for port check */
-            PB_CHECK(!clnt->id && !clnt->bev_pc);
+    case OP_LOGINREQUEST:
+        /* client already logged in or waits for port check */
+        PB_CHECK(!clnt->id && !clnt->bev_pc);
 
-            send_server_message(clnt->bev, g_srv.cfg->welcome_msg, g_srv.cfg->welcome_msg_len);
-            if (!g_srv.cfg->allow_lowid) {
-                static const char msg_highid[] = "WARNING: Only HighID clients!";
-                send_server_message(clnt->bev, msg_highid, sizeof(msg_highid) - 1);
-            }
-            PB_CHECK(process_login_request(pb, clnt));
-            return true;
+        send_server_message(clnt->bev, g_srv.cfg->welcome_msg, g_srv.cfg->welcome_msg_len);
+        if (!g_srv.cfg->allow_lowid) {
+            static const char msg_highid[] = "WARNING: Only HighID clients!";
+            send_server_message(clnt->bev, msg_highid, sizeof(msg_highid) - 1);
+        }
+        PB_CHECK(process_login_request(pb, clnt));
+        return true;
 
-        case OP_GETSERVERLIST:
-            send_server_ident(clnt->bev);
-            send_server_list(clnt->bev);
-            return true;
+    case OP_GETSERVERLIST:
+        send_server_ident(clnt->bev);
+        send_server_list(clnt->bev);
+        return true;
 
-        case OP_SEARCHREQUEST:
-            if (!token_bucket_update(&clnt->limit_search, g_srv.cfg->max_searches_limit)) {
-                ED2KD_LOGDBG("search limit reached for %u", clnt->id);
-                client_delete(clnt);
-                return false;
-            }
-            process_search_request(pb, clnt);
-            return true;
-
-        case OP_QUERY_MORE_RESULT:
-            return true;
-
-        case OP_DISCONNECT:
+    case OP_SEARCHREQUEST:
+        if (!token_bucket_update(&clnt->limit_search, g_srv.cfg->max_searches_limit)) {
+            ED2KD_LOGDBG("search limit reached for %u", clnt->id);
             client_delete(clnt);
             return false;
+        }
+        process_search_request(pb, clnt);
+        return true;
 
-        case OP_GETSOURCES:
-            // newer clients append file size
-            PB_CHECK(PB_HAS(pb, ED2K_HASH_SIZE));
-            client_get_sources(clnt, pb->ptr);
-            return true;
+    case OP_QUERY_MORE_RESULT:
+        return true;
 
-        case OP_OFFERFILES:
-            if (!token_bucket_update(&clnt->limit_offer, g_srv.cfg->max_offers_limit)) {
-                ED2KD_LOGDBG("offer limit reached for %u", clnt->id);
-                client_delete(clnt);
-                return false;
-            }
-            PB_CHECK(process_offer_files(pb, clnt));
-            return true;
+    case OP_DISCONNECT:
+        client_delete(clnt);
+        return false;
 
-        case OP_CALLBACKREQUEST:
-            send_callback_fail(clnt->bev);
-            return true;
+    case OP_GETSOURCES:
+        // newer clients append file size
+        PB_CHECK(PB_HAS(pb, ED2K_HASH_SIZE));
+        client_get_sources(clnt, pb->ptr);
+        return true;
 
-        case OP_GETSOURCES_OBFU:
-            return true;
+    case OP_OFFERFILES:
+        if (!token_bucket_update(&clnt->limit_offer, g_srv.cfg->max_offers_limit)) {
+            ED2KD_LOGDBG("offer limit reached for %u", clnt->id);
+            client_delete(clnt);
+            return false;
+        }
+        PB_CHECK(process_offer_files(pb, clnt));
+        return true;
 
-        case OP_REJECT:
-            return true;
+    case OP_CALLBACKREQUEST:
+        send_callback_fail(clnt->bev);
+        return true;
 
-        default:
-            PB_CHECK(0);
+    case OP_GETSOURCES_OBFU:
+        return true;
+
+    case OP_REJECT:
+        return true;
+
+    default:
+        PB_CHECK(0);
     }
 
-    malformed:
+malformed:
     ED2KD_LOGDBG("malformed tcp packet (opcode:%u)", opcode);
     client_delete(clnt);
     return false;
@@ -458,7 +457,7 @@ void server_read(struct client *clnt)
         size_t packet_len;
         int ret;
         const struct packet_header *header =
-                (struct packet_header *) evbuffer_pullup(input, sizeof(struct packet_header));
+            (struct packet_header *)evbuffer_pullup(input, sizeof(struct packet_header));
 
         if ((PROTO_PACKED != header->proto) && (PROTO_EDONKEY != header->proto)) {
             ED2KD_LOGDBG("unknown packet protocol from %s:%u", clnt->dbg.ip_str, clnt->port);
@@ -486,12 +485,12 @@ void server_read(struct client *clnt)
             return;
 
         data = evbuffer_pullup(input, packet_len);
-        header = (struct packet_header *) data;
+        header = (struct packet_header *)data;
         data += sizeof(struct packet_header);
 
         if (PROTO_PACKED == header->proto) {
             size_t unpacked_len = MAX_PACKET_SIZE;
-            unsigned char *unpacked = (unsigned char *) malloc(unpacked_len);
+            unsigned char *unpacked = (unsigned char *)malloc(unpacked_len);
 
             ret = uncompress_z(unpacked, &unpacked_len, data + 1, header->length - 1);
             if (Z_OK == ret) {
@@ -527,18 +526,18 @@ void server_event(struct client *clnt, short events)
 
 int server_job_worker(void *ctx)
 {
-    (void) ctx;
+    (void)ctx;
 
     if (!db_open()) {
         ED2KD_LOGERR("failed to open database");
         return 1;
     }
 
-    for (; ;) {
+    for (;;) {
         struct job *job = 0;
 
         mtx_lock(&g_srv.job_mutex);
-        for (; ;) {
+        for (;;) {
             struct job *j, *jtmp;
 
             if (atomic_load(&g_srv.terminate)) {
@@ -546,7 +545,7 @@ int server_job_worker(void *ctx)
                 goto exit;
             }
 
-            DL_FOREACH_SAFE(g_srv.jqueue, j, jtmp) {
+            DL_FOREACH_SAFE (g_srv.jqueue, j, jtmp) {
                 uint32_t old_val = 0;
                 if (atomic_compare_exchange_strong(&j->clnt->locked, &old_val, 1)) {
                     DL_DELETE(g_srv.jqueue, j);
@@ -566,43 +565,43 @@ int server_job_worker(void *ctx)
         if (!atomic_load(&job->clnt->deleted)) {
             switch (job->type) {
 
-                case JOB_SERVER_EVENT: {
-                    struct job_event *j = (struct job_event *) job;
-                    //ED2KD_LOGDBG("JOB_SERVER_EVENT event");
-                    server_event(j->hdr.clnt, j->events);
-                    break;
-                }
+            case JOB_SERVER_EVENT: {
+                struct job_event *j = (struct job_event *)job;
+                // ED2KD_LOGDBG("JOB_SERVER_EVENT event");
+                server_event(j->hdr.clnt, j->events);
+                break;
+            }
 
-                case JOB_SERVER_READ:
-                    //ED2KD_LOGDBG("JOB_SERVER_READ event");
-                    server_read(job->clnt);
-                    break;
+            case JOB_SERVER_READ:
+                // ED2KD_LOGDBG("JOB_SERVER_READ event");
+                server_read(job->clnt);
+                break;
 
-                case JOB_SERVER_STATUS_NOTIFY:
-                    //ED2KD_LOGDBG("JOB_SERVER_STATUS_NOTIFY event");
-                    send_server_status(job->clnt->bev);
-                    event_add(job->clnt->evtimer_status_notify, g_srv.status_notify_tv);
-                    break;
+            case JOB_SERVER_STATUS_NOTIFY:
+                // ED2KD_LOGDBG("JOB_SERVER_STATUS_NOTIFY event");
+                send_server_status(job->clnt->bev);
+                event_add(job->clnt->evtimer_status_notify, g_srv.status_notify_tv);
+                break;
 
-                case JOB_PORTCHECK_EVENT: {
-                    struct job_event *j = (struct job_event *) job;
-                    //ED2KD_LOGDBG("JOB_PORTCHECK_EVENT event");
-                    portcheck_event(job->clnt, j->events);
-                    break;
-                }
+            case JOB_PORTCHECK_EVENT: {
+                struct job_event *j = (struct job_event *)job;
+                // ED2KD_LOGDBG("JOB_PORTCHECK_EVENT event");
+                portcheck_event(job->clnt, j->events);
+                break;
+            }
 
-                case JOB_PORTCHECK_READ:
-                    //ED2KD_LOGDBG("JOB_PORTCHECK_READ event");
-                    portcheck_read(job->clnt);
-                    break;
+            case JOB_PORTCHECK_READ:
+                // ED2KD_LOGDBG("JOB_PORTCHECK_READ event");
+                portcheck_read(job->clnt);
+                break;
 
-                case JOB_PORTCHECK_TIMEOUT:
-                    portcheck_timeout(job->clnt);
-                    break;
+            case JOB_PORTCHECK_TIMEOUT:
+                portcheck_timeout(job->clnt);
+                break;
 
-                default:
-                    assert(0);
-                    break;
+            default:
+                assert(0);
+                break;
             }
         }
 
@@ -611,7 +610,7 @@ int server_job_worker(void *ctx)
         free(job);
     }
 
-    exit:
+exit:
     if (!db_close())
         ED2KD_LOGERR("failed to close database");
 

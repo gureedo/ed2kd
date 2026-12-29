@@ -1,40 +1,42 @@
+#include <assert.h>
+#include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
-#include <signal.h>
 #include <time.h>
-#include <assert.h>
 
-#include <parg.h>
-#include <zlib.h>
-#include <event2/util.h>
-#include <event2/event.h>
 #include <event2/buffer.h>
 #include <event2/bufferevent.h>
+#include <event2/event.h>
+#include <event2/util.h>
+#include <parg.h>
+#include <zlib.h>
 
 #include "../../src/ed2k_proto.h"
 #include "../../src/packet.h"
 
 // stringize macro
 #define _CSTR(x) #x
-#define CSTR(x) _CSTR(x)
+#define CSTR(x)  _CSTR(x)
 
-#define MAX_PACKET_SIZE (300*1024)
-#define DEFAULT_SPAWN_PAUSE 100 // msecs
-#define DEFAULT_ACTION_PAUSE 500 // msecs
+#define MAX_PACKET_SIZE          (300 * 1024)
+#define DEFAULT_SPAWN_PAUSE      100 // msecs
+#define DEFAULT_ACTION_PAUSE     500 // msecs
+#define DEFAULT_SPAWN_PAUSE_STR  CSTR(DEFAULT_SPAWN_PAUSE)
+#define DEFAULT_ACTION_PAUSE_STR CSTR(DEFAULT_ACTION_PAUSE)
 
 #define EB_VERSION "0.01"
 
 // definitions for fixed length fields in ed2k packets
-#define NICK_LEN 5
+#define NICK_LEN     5
 #define FILENAME_LEN 5
 
 enum actions {
     ACTION_OFFER = 0,
     ACTION_QUERY,
     ACTION_SOURCE,
-    ACTION_COUNT
+    ACTION_COUNT,
 };
 
 struct ebclient {
@@ -49,7 +51,7 @@ struct ebclient {
     /* action timer */
     struct event *ev_action;
     /* connection established flag */
-    unsigned connected:1;
+    unsigned connected : 1;
 };
 
 struct ebinstance {
@@ -140,26 +142,25 @@ struct ebinstance g_eb;
 // command line options
 static const char *optString = "vhs:c:w:r:p:OQS";
 static const struct parg_option longOpts[] = {
-        {"version", PARG_NOARG, NULL, 'v'},
-        {"help", PARG_NOARG, NULL, 'h'},
-        {"server", PARG_REQARG, NULL, 's'},
-        {"concurrency", PARG_REQARG, NULL, 'c'},
-        {"spawn-pause", PARG_REQARG, NULL, 'w'},
-        {"repeat", PARG_REQARG, NULL, 'r'},
-        {"action-pause", PARG_REQARG, NULL, 'p'},
-        {"offer", PARG_NOARG, NULL, 'O'},
-        {"query", PARG_NOARG, NULL, 'Q'},
-        {"source", PARG_NOARG, NULL, 'S'},
-        {NULL, PARG_NOARG, NULL, 0}
+    {"version",      PARG_NOARG,  NULL, 'v'},
+    {"help",         PARG_NOARG,  NULL, 'h'},
+    {"server",       PARG_REQARG, NULL, 's'},
+    {"concurrency",  PARG_REQARG, NULL, 'c'},
+    {"spawn-pause",  PARG_REQARG, NULL, 'w'},
+    {"repeat",       PARG_REQARG, NULL, 'r'},
+    {"action-pause", PARG_REQARG, NULL, 'p'},
+    {"offer",        PARG_NOARG,  NULL, 'O'},
+    {"query",        PARG_NOARG,  NULL, 'Q'},
+    {"source",       PARG_NOARG,  NULL, 'S'},
+    {NULL,           PARG_NOARG,  NULL, 0  }
 };
 
 void get_rnd_str(unsigned char *str, size_t len)
 {
     size_t i;
-    static const unsigned char alphanum[] =
-            "0123456789"
-                    "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                    "abcdefghijklmnopqrstuvwxyz";
+    static const unsigned char alphanum[] = "0123456789"
+                                            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                            "abcdefghijklmnopqrstuvwxyz";
 
     for (i = 0; i < len; ++i) {
         str[i] = alphanum[rand() % (sizeof(alphanum) - 1)];
@@ -230,7 +231,7 @@ void send_offer_files(struct ebclient *clnt)
     struct evbuffer *buf = evbuffer_new();
 
     data.hdr.proto = PROTO_EDONKEY;
-    //data.hdr.length = 0;
+    // data.hdr.length = 0;
     data.opcode = OP_OFFERFILES;
     data.file_count = 200;
 
@@ -273,7 +274,7 @@ void send_offer_files(struct ebclient *clnt)
         evbuffer_add(buf, &pf, sizeof(pf));
     }
 
-    ph = (struct packet_header *) evbuffer_pullup(buf, sizeof(*ph));
+    ph = (struct packet_header *)evbuffer_pullup(buf, sizeof(*ph));
     ph->length = evbuffer_get_length(buf) - sizeof(*ph);
 
     bufferevent_write_buffer(clnt->bev, buf);
@@ -282,25 +283,25 @@ void send_offer_files(struct ebclient *clnt)
 
 void timer_cb(evutil_socket_t fd, short what, void *ctx)
 {
-    struct ebclient *clnt = (struct ebclient *) ctx;
-    (void) fd;
-    (void) what;
+    struct ebclient *clnt = (struct ebclient *)ctx;
+    (void)fd;
+    (void)what;
 
     if (g_eb.action_cnt && g_eb.repeat_cnt) {
         switch (g_eb.actions[rand() % g_eb.action_cnt]) {
-            case ACTION_OFFER:
-                send_offer_files(clnt);
-                break;
+        case ACTION_OFFER:
+            send_offer_files(clnt);
+            break;
 
-            case ACTION_QUERY:
-                break;
+        case ACTION_QUERY:
+            break;
 
-            case ACTION_SOURCE:
-                break;
+        case ACTION_SOURCE:
+            break;
 
-            default:
-                assert(0);
-                break;
+        default:
+            assert(0);
+            break;
         }
 
         g_eb.repeat_cnt--;
@@ -313,14 +314,14 @@ void timer_cb(evutil_socket_t fd, short what, void *ctx)
 int process_id_change(struct packet_buffer *pb, struct ebclient *clnt)
 {
     uint32_t tcp_flags;
-    (void) tcp_flags;
+    (void)tcp_flags;
 
     PB_READ_UINT32(pb, clnt->id);
     PB_READ_UINT32(pb, tcp_flags);
 
     return 0;
 
-    malformed:
+malformed:
     printf("%d# malformed OP_IDCHANGE\n", clnt->idx);
     return -1;
 }
@@ -328,44 +329,44 @@ int process_id_change(struct packet_buffer *pb, struct ebclient *clnt)
 int process_packet(struct packet_buffer *pb, uint8_t opcode, struct ebclient *clnt)
 {
     switch (opcode) {
-        case OP_IDCHANGE:
-            PB_CHECK(process_id_change(pb, clnt) == 0);
-            clnt->ev_action = evtimer_new(g_eb.evbase, timer_cb, clnt);
-            evtimer_add(clnt->ev_action, g_eb.action_pause);
-            return 0;
+    case OP_IDCHANGE:
+        PB_CHECK(process_id_change(pb, clnt) == 0);
+        clnt->ev_action = evtimer_new(g_eb.evbase, timer_cb, clnt);
+        evtimer_add(clnt->ev_action, g_eb.action_pause);
+        return 0;
 
-        case OP_SERVERMESSAGE:
-            return 0;
+    case OP_SERVERMESSAGE:
+        return 0;
 
-        case OP_SERVERSTATUS:
-            return 0;
+    case OP_SERVERSTATUS:
+        return 0;
 
-        case OP_SERVERIDENT:
-            return 0;
+    case OP_SERVERIDENT:
+        return 0;
 
-        case OP_FOUNDSOURCES:
+    case OP_FOUNDSOURCES:
 
-        case OP_SEARCHRESULT:
-            return 0;
+    case OP_SEARCHRESULT:
+        return 0;
 
-        case OP_DISCONNECT:
-            return 0;
+    case OP_DISCONNECT:
+        return 0;
 
-        case OP_REJECT:
-            return 0;
+    case OP_REJECT:
+        return 0;
 
-        default:
-            // skip all unknown packets
-            return 0;
+    default:
+        // skip all unknown packets
+        return 0;
     }
 
-    malformed:
+malformed:
     return -1;
 }
 
 void read_cb(struct bufferevent *bev, void *ctx)
 {
-    struct ebclient *clnt = (struct ebclient *) ctx;
+    struct ebclient *clnt = (struct ebclient *)ctx;
     struct evbuffer *input = bufferevent_get_input(bev);
     size_t src_len = evbuffer_get_length(input);
 
@@ -374,8 +375,7 @@ void read_cb(struct bufferevent *bev, void *ctx)
         struct packet_buffer pb;
         size_t packet_len;
         int ret;
-        const struct packet_header *ph =
-                (struct packet_header *) evbuffer_pullup(input, sizeof *ph);
+        const struct packet_header *ph = (struct packet_header *)evbuffer_pullup(input, sizeof *ph);
 
         if ((PROTO_PACKED != ph->proto) && (PROTO_EDONKEY != ph->proto)) {
             printf("%d# unknown packet protocol %c\n", clnt->idx, ph->proto);
@@ -388,12 +388,12 @@ void read_cb(struct bufferevent *bev, void *ctx)
             return;
 
         data = evbuffer_pullup(input, packet_len);
-        ph = (struct packet_header *) data;
+        ph = (struct packet_header *)data;
         data += sizeof(*ph);
 
         if (PROTO_PACKED == ph->proto) {
             size_t unpacked_len = MAX_PACKET_SIZE;
-            unsigned char *unpacked = (unsigned char *) malloc(unpacked_len);
+            unsigned char *unpacked = (unsigned char *)malloc(unpacked_len);
 
             ret = uncompress_z(unpacked, &unpacked_len, data + 1, ph->length - 1);
             if (Z_OK == ret) {
@@ -421,8 +421,8 @@ void read_cb(struct bufferevent *bev, void *ctx)
 
 void event_cb(struct bufferevent *bev, short events, void *ctx)
 {
-    struct ebclient *clnt = (struct ebclient *) ctx;
-    (void) bev;
+    struct ebclient *clnt = (struct ebclient *)ctx;
+    (void)bev;
 
     if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
         if (!clnt->connected) {
@@ -440,23 +440,23 @@ void event_cb(struct bufferevent *bev, short events, void *ctx)
 void spawn_cb(evutil_socket_t fd, short what, void *ctx)
 {
     static int idx = 0;
-    (void) fd;
-    (void) what;
-    (void) ctx;
+    (void)fd;
+    (void)what;
+    (void)ctx;
 
     if (g_eb.client_cnt > 0) {
         struct bufferevent *bev;
         struct ebclient *clnt;
 
         bev = bufferevent_socket_new(g_eb.evbase, -1, BEV_OPT_CLOSE_ON_FREE);
-        clnt = (struct ebclient *) calloc(1, sizeof *clnt);
+        clnt = (struct ebclient *)calloc(1, sizeof *clnt);
         clnt->idx = idx++;
         clnt->bev = bev;
 
-        bufferevent_setcb(bev, read_cb, NULL, event_cb, (void *) clnt);
+        bufferevent_setcb(bev, read_cb, NULL, event_cb, (void *)clnt);
         bufferevent_enable(bev, EV_READ | EV_WRITE);
 
-        if (bufferevent_socket_connect(bev, (struct sockaddr *) &g_eb.server_sa, sizeof(g_eb.server_sa)) < 0) {
+        if (bufferevent_socket_connect(bev, (struct sockaddr *)&g_eb.server_sa, sizeof(g_eb.server_sa)) < 0) {
             printf("%d# failed to connect\n", clnt->idx);
             bufferevent_free(bev);
             free(clnt);
@@ -472,9 +472,9 @@ void spawn_cb(evutil_socket_t fd, short what, void *ctx)
 
 void signal_cb(evutil_socket_t fd, short what, void *ctx)
 {
-    (void) fd;
-    (void) what;
-    (void) ctx;
+    (void)fd;
+    (void)what;
+    (void)ctx;
 
     printf("caught SIGINT, terminating...\n");
     event_base_loopexit(g_eb.evbase, NULL);
@@ -482,27 +482,23 @@ void signal_cb(evutil_socket_t fd, short what, void *ctx)
 
 void display_version()
 {
-    puts(
-            "ed2kd benchmark (eb) v" EB_VERSION "\n"
-                    "Build on: "__DATE__ " " __TIME__
-    );
+    puts("ed2kd benchmark (eb) v" EB_VERSION "\n"
+         "Build on: " __DATE__ " " __TIME__);
 }
 
 void display_usage()
 {
-    puts(
-            "Options:\n"
-                    "--help, -h\tshow this help\n"
-                    "--version, -v\tprint version\n"
-                    "--server,-s <addr>\tserver address(ipv4:[port])\n"
-                    "--concurrency, -c <count>\tconcurrent working clients\n"
-                    "--spawn-pause, -w <msecs>\t pause between client spawning(default:" CSTR(DEFAULT_SPAWN_PAUSE) "ms)\n"
-                    "--repeat, -r <count>\trepeat <count> times\n"
-                    "--action-pause, -p <msecs>\t pause between activities (default:" CSTR(DEFAULT_ACTION_PAUSE) "ms)\n"
-                    "--offer, -O\toffer files\n"
-                    "--query, -Q\tsearch queries\n"
-                    "--source, -S\tsources requests"
-    );
+    puts("Options:\n"
+         "--help, -h\tshow this help\n"
+         "--version, -v\tprint version\n"
+         "--server,-s <addr>\tserver address(ipv4:[port])\n"
+         "--concurrency, -c <count>\tconcurrent working clients\n"
+         "--spawn-pause, -w <msecs>\t pause between client spawning(default:" DEFAULT_SPAWN_PAUSE_STR "ms)\n"
+         "--repeat, -r <count>\trepeat <count> times\n"
+         "--action-pause, -p <msecs>\t pause between activities (default:" DEFAULT_ACTION_PAUSE_STR "ms)\n"
+         "--offer, -O\toffer files\n"
+         "--query, -Q\tsearch queries\n"
+         "--source, -S\tsources requests");
 }
 
 int main(int argc, char *argv[])
@@ -519,59 +515,59 @@ int main(int argc, char *argv[])
     opt = parg_getopt_long(&ps, argc, argv, optString, longOpts, NULL);
     while (opt != -1) {
         switch (opt) {
-            case 'v':
-                display_version();
-                return EXIT_SUCCESS;
+        case 'v':
+            display_version();
+            return EXIT_SUCCESS;
 
-            case 'h':
-                display_usage();
-                return EXIT_SUCCESS;
+        case 'h':
+            display_usage();
+            return EXIT_SUCCESS;
 
-            case 's':
-                server_addr = ps.optarg;
-                break;
+        case 's':
+            server_addr = ps.optarg;
+            break;
 
-            case 'p': {
-                int val = atoi(ps.optarg);
-                tv_action.tv_sec = val / 1000;
-                tv_action.tv_usec = (val % 1000) * 1000;
-                break;
-            }
+        case 'p': {
+            int val = atoi(ps.optarg);
+            tv_action.tv_sec = val / 1000;
+            tv_action.tv_usec = (val % 1000) * 1000;
+            break;
+        }
 
-            case 'c':
-                g_eb.client_cnt = atoi(ps.optarg);
-                break;
+        case 'c':
+            g_eb.client_cnt = atoi(ps.optarg);
+            break;
 
-            case 'w': {
-                int val = atoi(ps.optarg);
-                tv_spawn.tv_sec = val / 1000;
-                tv_spawn.tv_usec = (val % 1000) * 1000;
-                break;
-            }
+        case 'w': {
+            int val = atoi(ps.optarg);
+            tv_spawn.tv_sec = val / 1000;
+            tv_spawn.tv_usec = (val % 1000) * 1000;
+            break;
+        }
 
-            case 'r':
-                g_eb.repeat_cnt = atoi(ps.optarg);
-                break;
+        case 'r':
+            g_eb.repeat_cnt = atoi(ps.optarg);
+            break;
 
-            case 'O':
-                offer_flag = 1;
-                break;
+        case 'O':
+            offer_flag = 1;
+            break;
 
-            case 'Q':
-                query_flag = 1;
-                break;
+        case 'Q':
+            query_flag = 1;
+            break;
 
-            case 'S':
-                source_flag = 1;
-                break;
+        case 'S':
+            source_flag = 1;
+            break;
 
-            case 1: // ignore non-option arguments
-                break;
+        case 1: // ignore non-option arguments
+            break;
 
-            default:
-                fprintf(stderr, "%s: unknown option or missing argument: %s\n", argv[0], argv[ps.optind - 1]);
-                display_usage();
-                return EXIT_FAILURE;
+        default:
+            fprintf(stderr, "%s: unknown option or missing argument: %s\n", argv[0], argv[ps.optind - 1]);
+            display_usage();
+            return EXIT_FAILURE;
         }
         opt = parg_getopt_long(&ps, argc, argv, optString, longOpts, NULL);
     }
@@ -579,7 +575,7 @@ int main(int argc, char *argv[])
     ret = 0;
     if (server_addr) {
         int sa_len = sizeof(g_eb.server_sa);
-        ret = evutil_parse_sockaddr_port(server_addr, (struct sockaddr *) &g_eb.server_sa, &sa_len);
+        ret = evutil_parse_sockaddr_port(server_addr, (struct sockaddr *)&g_eb.server_sa, &sa_len);
     }
     if (!server_addr || (ret < 0) || (g_eb.repeat_cnt <= 0) || (g_eb.client_cnt <= 0)) {
         display_usage();
@@ -615,12 +611,12 @@ int main(int argc, char *argv[])
         printf("Failed to seed random number generator\n");
         return EXIT_FAILURE;
     }
-    srand((unsigned int) time(NULL));
+    srand((unsigned int)time(NULL));
 
 #ifdef _WIN32
     {
         WSADATA WSAData;
-        if ( 0 != WSAStartup(0x0201, &WSAData) ) {
+        if (0 != WSAStartup(0x0201, &WSAData)) {
             printf("WSAStartup failed!\n");
             return EXIT_FAILURE;
         }
@@ -648,8 +644,7 @@ int main(int argc, char *argv[])
     ret = event_base_dispatch(g_eb.evbase);
     if (ret < 0) {
         printf("Main dispatch loop finished with error\n");
-    }
-    else if (0 == ret) {
+    } else if (0 == ret) {
         printf("No active events in main loop\n");
     }
 

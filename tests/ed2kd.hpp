@@ -2,12 +2,12 @@
 
 // everything the server headers include has to be included beforehand,
 // it must not end up in the extern "C" block below
-#include <threads.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <threads.h>
 #include <time.h>
 #ifdef _WIN32
 #include <malloc.h>

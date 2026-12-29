@@ -1,15 +1,15 @@
 #include "client.h"
 
-#include <event2/event.h>
 #include <event2/buffer.h>
 #include <event2/bufferevent.h>
+#include <event2/event.h>
 #include <event2/listener.h>
 
-#include "ed2k_proto.h"
-#include "server.h"
-#include "packet.h"
-#include "log.h"
 #include "db.h"
+#include "ed2k_proto.h"
+#include "log.h"
+#include "packet.h"
+#include "server.h"
 
 struct shared_file_entry {
     /* key */
@@ -34,7 +34,7 @@ static uint32_t get_next_lowid(void)
 
 struct client *client_new(void)
 {
-    struct client *clnt = (struct client *) calloc(1, sizeof(*clnt));
+    struct client *clnt = (struct client *)calloc(1, sizeof(*clnt));
 
     if (atomic_fetch_add(&g_srv.user_count, 1) + 1 >= g_srv.cfg->max_clients) {
         evconnlistener_disable(g_srv.tcp_listener);
@@ -88,7 +88,7 @@ void client_delete(struct client *clnt)
         }
 
         struct shared_file_entry *she, *she_tmp;
-        HASH_ITER(hh, clnt->shared_files, she, she_tmp) {
+        HASH_ITER (hh, clnt->shared_files, she, she_tmp) {
             HASH_DEL(clnt->shared_files, she);
             free(she);
         }
@@ -110,13 +110,13 @@ void client_search_files(struct client *clnt, struct search_node *search_tree)
     struct packet_search_result data;
 
     data.hdr.proto = PROTO_EDONKEY;
-    //data.length = 0;
+    // data.length = 0;
     data.opcode = OP_SEARCHRESULT;
-    //data.files_count = 0;
+    // data.files_count = 0;
     evbuffer_add(buf, &data, sizeof(data));
 
     if (db_search_files(search_tree, buf, &count)) {
-        struct packet_search_result *ph = (struct packet_search_result *) evbuffer_pullup(buf, sizeof(*ph));
+        struct packet_search_result *ph = (struct packet_search_result *)evbuffer_pullup(buf, sizeof(*ph));
         ph->hdr.length = evbuffer_get_length(buf) - sizeof(ph->hdr);
         ph->files_count = count;
 
@@ -147,7 +147,7 @@ void client_portcheck_start(struct client *clnt)
     clnt->bev_pc = bufferevent_socket_new(g_srv.evbase_tcp, -1, BEV_OPT_CLOSE_ON_FREE | BEV_OPT_THREADSAFE);
     bufferevent_setcb(clnt->bev_pc, portcheck_read_cb, NULL, portcheck_event_cb, clnt);
 
-    if (bufferevent_socket_connect(clnt->bev_pc, (struct sockaddr *) &client_sa, sizeof(client_sa)) < 0) {
+    if (bufferevent_socket_connect(clnt->bev_pc, (struct sockaddr *)&client_sa, sizeof(client_sa)) < 0) {
         bufferevent_free(clnt->bev_pc);
         clnt->bev_pc = NULL;
         client_portcheck_finish(clnt, PORTCHECK_FAILED);
@@ -219,7 +219,7 @@ void client_share_files(struct client *clnt, struct pub_file *files, size_t coun
 
         HASH_FIND(hh, clnt->shared_files, f->hash, sizeof(f->hash), she);
         if (!she) {
-            she = (struct shared_file_entry *) malloc(sizeof(*she));
+            she = (struct shared_file_entry *)malloc(sizeof(*she));
             memcpy(she->hash, f->hash, sizeof(she->hash));
             HASH_ADD(hh, clnt->shared_files, hash, sizeof(she->hash), she);
             real_count++;

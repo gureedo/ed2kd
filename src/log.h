@@ -2,7 +2,7 @@
 
 enum log_severity {
 #ifdef USE_DEBUG
-        LOG_DBG,
+    LOG_DBG,
 #endif
     LOG_NFO,
     LOG_WRN,

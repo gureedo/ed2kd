@@ -22,10 +22,7 @@ bool db_share_files(const struct pub_file *files, size_t count, const struct cli
     return MockDb::instance->share_files(files, count, owner);
 }
 
-bool db_remove_source(const struct client *owner)
-{
-    return MockDb::instance->remove_source(owner);
-}
+bool db_remove_source(const struct client *owner) { return MockDb::instance->remove_source(owner); }
 
 bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *count)
 {
@@ -40,7 +37,6 @@ bool db_get_sources(const unsigned char *hash, struct file_source *sources, uint
 bool db_open(void) { return true; }
 
 bool db_close(void) { return true; }
-
 }
 
 void ServerTest::SetUp()
@@ -106,10 +102,7 @@ void ServerTest::login()
     received();
 }
 
-void ServerTest::flush()
-{
-    event_base_loop(g_srv.evbase_tcp, EVLOOP_NONBLOCK);
-}
+void ServerTest::flush() { event_base_loop(g_srv.evbase_tcp, EVLOOP_NONBLOCK); }
 
 void ServerTest::send(const std::string &data)
 {
@@ -134,10 +127,7 @@ std::vector<Packet> ServerTest::received()
     return res;
 }
 
-static auto Opcode(uint8_t opcode)
-{
-    return Field(&Packet::opcode, opcode);
-}
+static auto Opcode(uint8_t opcode) { return Field(&Packet::opcode, opcode); }
 
 // --- packet framing
 
@@ -177,9 +167,17 @@ TEST_F(Server, ServerIdent)
     send(Bytes().packet(OP_GETSERVERLIST));
     packets = received();
     ASSERT_THAT(packets, ElementsAre(Opcode(OP_SERVERIDENT)));
-    EXPECT_EQ(Bytes().raw(hash_of('s')).u32(0x01020304).u16(4661).u32(2)
-                      .tag(TT_STRING, TN_SERVERNAME).str("name")
-                      .tag(TT_STRING, TN_DESCRIPTION).str("description").get(), packets[0].data);
+    EXPECT_EQ(Bytes()
+                  .raw(hash_of('s'))
+                  .u32(0x01020304)
+                  .u16(4661)
+                  .u32(2)
+                  .tag(TT_STRING, TN_SERVERNAME)
+                  .str("name")
+                  .tag(TT_STRING, TN_DESCRIPTION)
+                  .str("description")
+                  .get(),
+              packets[0].data);
 }
 
 TEST_F(Server, UnknownProtocolDisconnects)
@@ -249,9 +247,9 @@ TEST(ServerBaseWorker, RunsWithoutEventsUntilStopped)
     ASSERT_EQ(thrd_success, thrd_create(&thread, server_base_worker, evbase));
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     // is delivered only if the loop is still running
-    event_base_once(evbase, -1, EV_TIMEOUT, [](evutil_socket_t, short, void *ctx) {
-        *static_cast<std::atomic_bool *>(ctx) = true;
-    }, &fired, NULL);
+    event_base_once(
+        evbase, -1, EV_TIMEOUT, [](evutil_socket_t, short, void *ctx) { *static_cast<std::atomic_bool *>(ctx) = true; },
+        &fired, NULL);
     for (int i = 0; i < 200 && !fired; ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     EXPECT_TRUE(fired);
@@ -272,12 +270,20 @@ TEST_F(Server, PacketBeforeLoginDisconnects)
 
 TEST_F(Server, LoginStartsPortCheck)
 {
-    send(Bytes().raw(hash_of('u')).u32(0).u16(1).u32(4)
-                 .tag(TT_STRING, TN_NAME).str("nick")
-                 .tag(TT_UINT16, TN_PORT).u16(4662)
-                 .tag(TT_UINT32, TN_VERSION).u32(EDONKEYVERSION)
-                 .tag(TT_UINT32, TN_SERVER_FLAGS).u32(CLI_CAP_ZLIB)
-                 .packet(OP_LOGINREQUEST));
+    send(Bytes()
+             .raw(hash_of('u'))
+             .u32(0)
+             .u16(1)
+             .u32(4)
+             .tag(TT_STRING, TN_NAME)
+             .str("nick")
+             .tag(TT_UINT16, TN_PORT)
+             .u16(4662)
+             .tag(TT_UINT32, TN_VERSION)
+             .u32(EDONKEYVERSION)
+             .tag(TT_UINT32, TN_SERVER_FLAGS)
+             .u32(CLI_CAP_ZLIB)
+             .packet(OP_LOGINREQUEST));
     ASSERT_FALSE(disconnected());
     EXPECT_STREQ("nick", clnt_->nick);
     EXPECT_EQ(uint32_t(CLI_CAP_ZLIB), clnt_->tcp_flags);
@@ -287,8 +293,15 @@ TEST_F(Server, LoginStartsPortCheck)
 
 TEST_F(Server, MalformedLoginDisconnects)
 {
-    send(Bytes().raw(hash_of('u')).u32(0).u16(1).u32(1).tag(TT_STRING, TN_NAME).u16(100).raw("short")
-                 .packet(OP_LOGINREQUEST));
+    send(Bytes()
+             .raw(hash_of('u'))
+             .u32(0)
+             .u16(1)
+             .u32(1)
+             .tag(TT_STRING, TN_NAME)
+             .u16(100)
+             .raw("short")
+             .packet(OP_LOGINREQUEST));
     EXPECT_TRUE(disconnected());
 }
 
@@ -363,7 +376,7 @@ TEST_F(Server, GetSourcesWithShortHashDisconnects)
 // --- offers
 
 class Offer : public ServerTest {
-protected:
+  protected:
     void SetUp() override
     {
         ServerTest::SetUp();
@@ -373,13 +386,20 @@ protected:
     std::vector<struct pub_file> offer(uint32_t tag_count, const Bytes &tags, uint32_t id = 0, uint16_t port = 0)
     {
         std::vector<struct pub_file> res;
-        EXPECT_CALL(db_, share_files(_, _, clnt_)).Times(testing::AtMost(1))
-                .WillRepeatedly([&res](auto files, auto count, auto) {
-                    res.assign(files, files + count);
-                    return true;
-                });
-        send(Bytes().u32(1).raw(hash_of(next_hash_++)).u32(id).u16(port).u32(tag_count).raw(tags.get())
-                     .packet(OP_OFFERFILES));
+        EXPECT_CALL(db_, share_files(_, _, clnt_))
+            .Times(testing::AtMost(1))
+            .WillRepeatedly([&res](auto files, auto count, auto) {
+                res.assign(files, files + count);
+                return true;
+            });
+        send(Bytes()
+                 .u32(1)
+                 .raw(hash_of(next_hash_++))
+                 .u32(id)
+                 .u16(port)
+                 .u32(tag_count)
+                 .raw(tags.get())
+                 .packet(OP_OFFERFILES));
         testing::Mock::VerifyAndClearExpectations(&db_);
         return res;
     }
@@ -391,13 +411,21 @@ protected:
 
 TEST_F(Offer, AllTags)
 {
-    const auto files = offer(7, name("song.mp3")
-            .tag(TT_UINT32, TN_FILESIZE).u32(1000)
-            .tag(TT_STRING, TN_FILETYPE).str("Audio")
-            .tag(TT_UINT32, TN_FILERATING).u32(9)
-            .tag(TT_UINT32, TNS_MEDIA_LENGTH).u32(100)
-            .tag(TT_UINT32, TNS_MEDIA_BITRATE).u32(320)
-            .tag(TT_STRING, TNS_MEDIA_CODEC).str("lame"), 0xfbfbfbfb, 0xfbfb);
+    const auto files = offer(7,
+                             name("song.mp3")
+                                 .tag(TT_UINT32, TN_FILESIZE)
+                                 .u32(1000)
+                                 .tag(TT_STRING, TN_FILETYPE)
+                                 .str("Audio")
+                                 .tag(TT_UINT32, TN_FILERATING)
+                                 .u32(9)
+                                 .tag(TT_UINT32, TNS_MEDIA_LENGTH)
+                                 .u32(100)
+                                 .tag(TT_UINT32, TNS_MEDIA_BITRATE)
+                                 .u32(320)
+                                 .tag(TT_STRING, TNS_MEDIA_CODEC)
+                                 .str("lame"),
+                             0xfbfbfbfb, 0xfbfb);
     ASSERT_EQ(1u, files.size());
     EXPECT_STREQ("song.mp3", files[0].name);
     EXPECT_EQ(1000u, files[0].size);
@@ -514,7 +542,7 @@ TEST_F(Offer, DisconnectRemovesSources)
 // --- search
 
 class Search : public Offer {
-protected:
+  protected:
     static Bytes term(const std::string &value) { return Bytes().u8(SO_STRING_TERM).str(value); }
 
     static Bytes op(uint16_t oper) { return Bytes().u16(oper); }
@@ -535,8 +563,14 @@ TEST_F(Search, Tree)
         *count = 0;
         return true;
     });
-    send(op(SO_AND).raw(term("cats").get()).raw(op(SO_NOT).get()).raw(term("dogs").get())
-                 .u8(SO_UINT32).u32(5).u32(SC_MINSIZE).packet(OP_SEARCHREQUEST));
+    send(op(SO_AND)
+             .raw(term("cats").get())
+             .raw(op(SO_NOT).get())
+             .raw(term("dogs").get())
+             .u8(SO_UINT32)
+             .u32(5)
+             .u32(SC_MINSIZE)
+             .packet(OP_SEARCHREQUEST));
 
     const auto packets = received();
     ASSERT_THAT(packets, ElementsAre(Opcode(OP_SEARCHRESULT)));
@@ -551,8 +585,16 @@ TEST_F(Search, StringConstraints)
         EXPECT_EQ(ST_TYPE, root->right->type);
         return false;
     });
-    send(op(SO_OR).u8(SO_STRING_CONSTR).str("mp3").u16(1).u8(0x04)
-                 .u8(SO_STRING_CONSTR).str("Audio").u16(1).u8(0x03).packet(OP_SEARCHREQUEST));
+    send(op(SO_OR)
+             .u8(SO_STRING_CONSTR)
+             .str("mp3")
+             .u16(1)
+             .u8(0x04)
+             .u8(SO_STRING_CONSTR)
+             .str("Audio")
+             .u16(1)
+             .u8(0x03)
+             .packet(OP_SEARCHREQUEST));
 }
 
 TEST_F(Search, TruncatedTreeIsNotExecuted)

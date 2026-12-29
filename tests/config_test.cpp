@@ -11,7 +11,7 @@ using testing::HasSubstr;
 using testing::StartsWith;
 
 class Config : public testing::Test {
-protected:
+  protected:
     void TearDown() override
     {
         if (g_srv.cfg)
@@ -29,24 +29,24 @@ protected:
     }
 
     std::map<std::string, std::string> options_ = {
-            {"server_hash", "cc9039c4e1b90e12756c50885dbe0e6f"},
-            {"listen_addr", "127.0.0.1"},
-            {"listen_port", "4661"},
-            {"listen_backlog", "5"},
-            {"allow_lowid", "1"},
-            {"portcheck_timeout", "20500"},
-            {"status_notify_interval", "5000"},
-            {"max_clients", "100"},
-            {"max_files", "1000"},
-            {"max_files_per_client", "10"},
-            {"max_offers_limit", "2"},
-            {"max_searches_limit", "10"},
+        {"server_hash",            "cc9039c4e1b90e12756c50885dbe0e6f"},
+        {"listen_addr",            "127.0.0.1"                       },
+        {"listen_port",            "4661"                            },
+        {"listen_backlog",         "5"                               },
+        {"allow_lowid",            "1"                               },
+        {"portcheck_timeout",      "20500"                           },
+        {"status_notify_interval", "5000"                            },
+        {"max_clients",            "100"                             },
+        {"max_files",              "1000"                            },
+        {"max_files_per_client",   "10"                              },
+        {"max_offers_limit",       "2"                               },
+        {"max_searches_limit",     "10"                              },
     };
 
-private:
+  private:
     // tests may run in parallel
-    std::string path_ = testing::TempDir() + "ed2kd_" +
-                        testing::UnitTest::GetInstance()->current_test_info()->name() + ".conf";
+    std::string path_ =
+        testing::TempDir() + "ed2kd_" + testing::UnitTest::GetInstance()->current_test_info()->name() + ".conf";
 };
 
 TEST_F(Config, Load)
@@ -97,13 +97,9 @@ TEST_F(Config, MissingOption)
     EXPECT_EQ(nullptr, g_srv.cfg);
 }
 
-TEST_F(Config, MissingFile)
-{
-    EXPECT_FALSE(server_load_config("no/such/file.conf"));
-}
+TEST_F(Config, MissingFile) { EXPECT_FALSE(server_load_config("no/such/file.conf")); }
 
-class ConfigInvalid : public Config, public testing::WithParamInterface<std::pair<const char *, const char *>> {
-};
+class ConfigInvalid : public Config, public testing::WithParamInterface<std::pair<const char *, const char *>> {};
 
 TEST_P(ConfigInvalid, IsRejected)
 {
@@ -111,11 +107,10 @@ TEST_P(ConfigInvalid, IsRejected)
     EXPECT_FALSE(load());
 }
 
-INSTANTIATE_TEST_SUITE_P(Values, ConfigInvalid, testing::Values(
-        std::make_pair("listen_port", "65536"),
-        std::make_pair("listen_port", "-1"),
-        std::make_pair("listen_port", "12abc"),
-        std::make_pair("max_files", "99999999999999999999"),
-        std::make_pair("server_hash", "cc90"),
-        std::make_pair("server_hash", "zz9039c4e1b90e12756c50885dbe0e6f")),
-        [](const auto &info) { return "case" + std::to_string(info.index); });
+INSTANTIATE_TEST_SUITE_P(Values, ConfigInvalid,
+                         testing::Values(std::make_pair("listen_port", "65536"), std::make_pair("listen_port", "-1"),
+                                         std::make_pair("listen_port", "12abc"),
+                                         std::make_pair("max_files", "99999999999999999999"),
+                                         std::make_pair("server_hash", "cc90"),
+                                         std::make_pair("server_hash", "zz9039c4e1b90e12756c50885dbe0e6f")),
+                         [](const auto &info) { return "case" + std::to_string(info.index); });

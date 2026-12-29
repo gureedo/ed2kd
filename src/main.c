@@ -1,54 +1,50 @@
-#include <stdio.h>
-#include <stdlib.h>
 #include <errno.h>
 #include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
 
-#include <parg.h>
 #include <event2/event.h>
-#include <event2/thread.h>
 #include <event2/listener.h>
+#include <event2/thread.h>
+#include <parg.h>
 
 #include "config.h"
-#include "util.h"
-#include "log.h"
-#include "ed2k_proto.h"
-#include "server.h"
 #include "db.h"
+#include "ed2k_proto.h"
+#include "log.h"
+#include "server.h"
+#include "util.h"
 
 struct server_instance g_srv;
 
 // command line options
 static const char *optString = "vhg";
 static const struct parg_option longOpts[] = {
-        {"version", PARG_NOARG, NULL, 'v'},
-        {"help", PARG_NOARG, NULL, 'h'},
-        {"genhash", PARG_NOARG, NULL, 'g'},
-        {NULL, PARG_NOARG, NULL, 0}
+    {"version", PARG_NOARG, NULL, 'v'},
+    {"help",    PARG_NOARG, NULL, 'h'},
+    {"genhash", PARG_NOARG, NULL, 'g'},
+    {NULL,      PARG_NOARG, NULL, 0  }
 };
 
 static void display_version(void)
 {
-    puts(
-            "ed2kd v" ED2KD_VER_STR "\n"
-                    "Build on: "__DATE__ " " __TIME__
-    );
+    puts("ed2kd v" ED2KD_VER_STR "\n"
+         "Build on: " __DATE__ " " __TIME__);
 }
 
 static void display_usage(void)
 {
-    puts(
-            "Options:\n"
-                    "--help, -h\tshow this help\n"
-                    "--version, -v\tprint version\n"
-                    "--genhash, -g\tgenerate random ed2k hash"
-    );
+    puts("Options:\n"
+         "--help, -h\tshow this help\n"
+         "--version, -v\tprint version\n"
+         "--genhash, -g\tgenerate random ed2k hash");
 }
 
 static void sigint_cb(evutil_socket_t fd, short what, void *ctx)
 {
-    (void) fd;
-    (void) what;
-    (void) ctx;
+    (void)fd;
+    (void)what;
+    (void)ctx;
     ED2KD_LOGNFO("caught SIGINT, terminating...");
     server_stop();
 }
@@ -95,29 +91,29 @@ int main(int argc, char *argv[])
     opt = parg_getopt_long(&ps, argc, argv, optString, longOpts, NULL);
     while (opt != -1) {
         switch (opt) {
-            case 'v':
-                display_version();
-                return EXIT_SUCCESS;
+        case 'v':
+            display_version();
+            return EXIT_SUCCESS;
 
-            case 'g': {
-                unsigned char hash[ED2K_HASH_SIZE];
-                char hex_hash[sizeof(hash) * 2 + 1];
-                get_random_user_hash(hash);
-                bin2hex(hash, hex_hash, sizeof(hex_hash));
-                puts(hex_hash);
-                return EXIT_SUCCESS;
-            }
+        case 'g': {
+            unsigned char hash[ED2K_HASH_SIZE];
+            char hex_hash[sizeof(hash) * 2 + 1];
+            get_random_user_hash(hash);
+            bin2hex(hash, hex_hash, sizeof(hex_hash));
+            puts(hex_hash);
+            return EXIT_SUCCESS;
+        }
 
-            case 'h':
-                display_usage();
-                return EXIT_SUCCESS;
+        case 'h':
+            display_usage();
+            return EXIT_SUCCESS;
 
-            case 1: // ignore non-option arguments
-                break;
+        case 1: // ignore non-option arguments
+            break;
 
-            default:
-                fprintf(stderr, "%s: unknown option or missing argument: %s\n", argv[0], argv[ps.optind - 1]);
-                return EXIT_FAILURE;
+        default:
+            fprintf(stderr, "%s: unknown option or missing argument: %s\n", argv[0], argv[ps.optind - 1]);
+            return EXIT_FAILURE;
         }
         opt = parg_getopt_long(&ps, argc, argv, optString, longOpts, NULL);
     }
@@ -168,7 +164,7 @@ int main(int argc, char *argv[])
     mtx_init(&g_srv.job_mutex, mtx_plain);
     g_srv.jqueue = NULL;
 
-    job_threads = (thrd_t *) malloc(g_srv.thread_count * sizeof(*job_threads));
+    job_threads = (thrd_t *)malloc(g_srv.thread_count * sizeof(*job_threads));
 
     // start tcp worker threads
     for (i = 0; i < g_srv.thread_count; ++i) {

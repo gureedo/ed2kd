@@ -1,13 +1,13 @@
-#include "server.h"
 #include <assert.h>
 #include <errno.h>
+#include "server.h"
 
+#include <event2/bufferevent.h>
 #include <event2/event.h>
 #include <event2/listener.h>
-#include <event2/bufferevent.h>
 
-#include "log.h"
 #include "client.h"
+#include "log.h"
 #include "packet.h"
 
 static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd, struct sockaddr *sa, int socklen, void *ctx)
@@ -16,12 +16,12 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd, struc
     struct client *clnt;
     struct bufferevent *bev;
 
-    (void) listener;
-    (void) socklen;
-    (void) ctx;
+    (void)listener;
+    (void)socklen;
+    (void)ctx;
 
     assert(AF_INET == sa->sa_family);
-    sa_in = (struct sockaddr_in *) sa;
+    sa_in = (struct sockaddr_in *)sa;
 
     // todo: limit connections from same ip
     // todo: block banned ips
@@ -33,8 +33,8 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd, struc
     clnt->ip = sa_in->sin_addr.s_addr;
 
 #ifdef USE_DEBUG
-        evutil_inet_ntop(AF_INET, &(clnt->ip), clnt->dbg.ip_str, sizeof(clnt->dbg.ip_str));
-        ED2KD_LOGDBG("got connection from ip:%s", clnt->dbg.ip_str);
+    evutil_inet_ntop(AF_INET, &(clnt->ip), clnt->dbg.ip_str, sizeof(clnt->dbg.ip_str));
+    ED2KD_LOGDBG("got connection from ip:%s", clnt->dbg.ip_str);
 #endif
 
     bufferevent_setcb(clnt->bev, server_read_cb, NULL, server_event_cb, clnt);
@@ -46,11 +46,10 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd, struc
 static void accept_error_cb(struct evconnlistener *listener, void *ctx)
 {
     int err = EVUTIL_SOCKET_ERROR();
-    (void) listener;
-    (void) ctx;
+    (void)listener;
+    (void)ctx;
 
-    ED2KD_LOGERR("tcp listener error %d (%s)", \
-                err, evutil_socket_error_to_string(err));
+    ED2KD_LOGERR("tcp listener error %d (%s)", err, evutil_socket_error_to_string(err));
 
     server_stop();
 }
@@ -63,7 +62,7 @@ bool server_listen(void)
 
     bind_sa_len = sizeof(bind_sa);
     memset(&bind_sa, 0, sizeof(bind_sa));
-    ret = evutil_parse_sockaddr_port(g_srv.cfg->listen_addr, (struct sockaddr *) &bind_sa, &bind_sa_len);
+    ret = evutil_parse_sockaddr_port(g_srv.cfg->listen_addr, (struct sockaddr *)&bind_sa, &bind_sa_len);
     if (ret < 0) {
         ED2KD_LOGERR("failed to parse listen addr '%s'", g_srv.cfg->listen_addr);
         return false;
@@ -71,12 +70,13 @@ bool server_listen(void)
     bind_sa.sin_port = htons(g_srv.cfg->listen_port);
     bind_sa.sin_family = AF_INET;
 
-    g_srv.tcp_listener = evconnlistener_new_bind(g_srv.evbase_main,
-            accept_cb, NULL, LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE | LEV_OPT_THREADSAFE,
-            g_srv.cfg->listen_backlog, (struct sockaddr *) &bind_sa, sizeof(bind_sa));
+    g_srv.tcp_listener = evconnlistener_new_bind(
+        g_srv.evbase_main, accept_cb, NULL, LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE | LEV_OPT_THREADSAFE,
+        g_srv.cfg->listen_backlog, (struct sockaddr *)&bind_sa, sizeof(bind_sa));
     if (NULL == g_srv.tcp_listener) {
         int err = EVUTIL_SOCKET_ERROR();
-        ED2KD_LOGERR("failed to start listen on %s:%u, last error: %s", g_srv.cfg->listen_addr, g_srv.cfg->listen_port, evutil_socket_error_to_string(err));
+        ED2KD_LOGERR("failed to start listen on %s:%u, last error: %s", g_srv.cfg->listen_addr, g_srv.cfg->listen_port,
+                     evutil_socket_error_to_string(err));
         return false;
     }
 
@@ -90,4 +90,3 @@ bool server_listen(void)
 
     return true;
 }
-

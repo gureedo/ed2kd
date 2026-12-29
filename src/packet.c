@@ -1,7 +1,7 @@
 #include "packet.h"
 
-#include <math.h>       /* floor */
-#include <string.h>     /* memcpy */
+#include <math.h>   /* floor */
+#include <string.h> /* memcpy */
 
 #include <event2/buffer.h>
 #include <event2/bufferevent.h>
@@ -66,14 +66,14 @@ static void add_string(struct evbuffer *buf, const char *str, uint16_t len)
 
 static void add_string_tag(struct evbuffer *buf, enum tag_name name, const char *str, uint16_t len)
 {
-    const char name_char = (char) name;
+    const char name_char = (char)name;
     add_tag_header(buf, TT_STRING, &name_char, 1);
     add_string(buf, str, len);
 }
 
 static void add_int_tag(struct evbuffer *buf, enum tag_type type, enum tag_name name, const void *val, size_t size)
 {
-    const char name_char = (char) name;
+    const char name_char = (char)name;
     add_tag_header(buf, type, &name_char, 1);
     evbuffer_add(buf, val, size);
 }
@@ -94,12 +94,12 @@ void send_server_ident(struct bufferevent *bev)
     evbuffer_add(buf, &data, sizeof(data));
 
     if (cfg->server_name_len > 0)
-        add_string_tag(buf, TN_SERVERNAME, cfg->server_name, (uint16_t) cfg->server_name_len);
+        add_string_tag(buf, TN_SERVERNAME, cfg->server_name, (uint16_t)cfg->server_name_len);
     if (cfg->server_descr_len > 0)
-        add_string_tag(buf, TN_DESCRIPTION, cfg->server_descr, (uint16_t) cfg->server_descr_len);
+        add_string_tag(buf, TN_DESCRIPTION, cfg->server_descr, (uint16_t)cfg->server_descr_len);
 
-    ph = (struct packet_header *) evbuffer_pullup(buf, sizeof(*ph));
-    ph->length = (uint32_t) (evbuffer_get_length(buf) - sizeof(*ph));
+    ph = (struct packet_header *)evbuffer_pullup(buf, sizeof(*ph));
+    ph->length = (uint32_t)(evbuffer_get_length(buf) - sizeof(*ph));
 
     bufferevent_write_buffer(bev, buf);
     evbuffer_free(buf);
@@ -107,7 +107,7 @@ void send_server_ident(struct bufferevent *bev)
 
 void send_server_list(struct bufferevent *bev)
 {
-    (void) bev;
+    (void)bev;
     // TODO: implement me :)
 }
 
@@ -158,7 +158,8 @@ void write_search_file(struct evbuffer *buf, const struct search_file *file)
     memcpy(sfe.hash, file->hash, sizeof sfe.hash);
     sfe.id = file->client_id;
     sfe.port = file->client_port;
-    sfe.tag_count = 1 + 1 + /*(0!=file->type)+*/ (file->ext_len > 0) + 1 + 1 + (file->rated_count > 0) + (file->media_length > 0) + (file->media_bitrate > 0) + (file->media_codec_len > 0);
+    sfe.tag_count = 1 + 1 + /*(0!=file->type)+*/ (file->ext_len > 0) + 1 + 1 + (file->rated_count > 0) +
+                    (file->media_length > 0) + (file->media_bitrate > 0) + (file->media_codec_len > 0);
     evbuffer_add(buf, &sfe, sizeof sfe);
 
     add_string_tag(buf, TN_FILENAME, file->name, file->name_len);
@@ -169,13 +170,13 @@ void write_search_file(struct evbuffer *buf, const struct search_file *file)
     add_int_tag(buf, TT_UINT32, TN_COMPLETE_SOURCES, &file->srccomplete, sizeof(file->srccomplete));
 
     if (file->rated_count > 0) {
-        uint32_t percent = file->srcavail ? (uint32_t) (100ULL * file->rated_count / file->srcavail) : 100;
+        uint32_t percent = file->srcavail ? (uint32_t)(100ULL * file->rated_count / file->srcavail) : 100;
         uint16_t data;
 
         // hi-byte: percentage of sources rated this file
         data = (percent > 100 ? 100 : percent) << 8;
         // lo-byte: average rating
-        data += ((uint16_t) floor((double) file->rating / (double) file->rated_count + 0.5f) * 51) & 0xFF;
+        data += ((uint16_t)floor((double)file->rating / (double)file->rated_count + 0.5f) * 51) & 0xFF;
         add_int_tag(buf, TT_UINT16, TN_FILERATING, &data, sizeof(data));
     }
 

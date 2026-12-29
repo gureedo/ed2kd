@@ -2,16 +2,16 @@
 
 #include <stdlib.h>
 
-#include <event2/event.h>
 #include <event2/buffer.h>
 #include <event2/bufferevent.h>
+#include <event2/event.h>
 #include <zlib.h>
 
-#include "server.h"
 #include "client.h"
+#include "ed2k_proto.h"
 #include "log.h"
 #include "packet.h"
-#include "ed2k_proto.h"
+#include "server.h"
 
 static void send_hello(struct client *clnt)
 {
@@ -24,7 +24,7 @@ static void send_hello(struct client *clnt)
     // get local ip addr
     fd = bufferevent_getfd(clnt->bev_pc);
     sa_len = sizeof(sa);
-    getsockname(fd, (struct sockaddr *) &sa, &sa_len);
+    getsockname(fd, (struct sockaddr *)&sa, &sa_len);
 
     data.hdr.proto = PROTO_EDONKEY;
     data.hdr.length = sizeof(data) - sizeof(data.hdr);
@@ -53,22 +53,22 @@ static bool process_hello_answer(struct packet_buffer *pb, struct client *clnt)
 
     return true;
 
-    malformed:
+malformed:
     return false;
 }
 
 static bool process_packet(struct packet_buffer *pb, uint8_t opcode, struct client *clnt)
 {
     switch (opcode) {
-        case OP_HELLOANSWER:
-            PB_CHECK(process_hello_answer(pb, clnt));
-            client_portcheck_finish(clnt, PORTCHECK_SUCCESS);
-            break;
+    case OP_HELLOANSWER:
+        PB_CHECK(process_hello_answer(pb, clnt));
+        client_portcheck_finish(clnt, PORTCHECK_SUCCESS);
+        break;
     }
 
     return true;
 
-    malformed:
+malformed:
     ED2KD_LOGDBG("malformed portcheck packet (opcode:%u)", opcode);
     return false;
 }
@@ -90,7 +90,7 @@ void portcheck_read(struct client *clnt)
         size_t packet_len;
         int ret;
         const struct packet_header *header =
-                (struct packet_header *) evbuffer_pullup(input, sizeof(struct packet_header));
+            (struct packet_header *)evbuffer_pullup(input, sizeof(struct packet_header));
 
         if ((PROTO_PACKED != header->proto) && (PROTO_EDONKEY != header->proto)) {
             ED2KD_LOGDBG("unknown packet protocol from %s:%u", clnt->dbg.ip_str, clnt->port);
@@ -110,12 +110,12 @@ void portcheck_read(struct client *clnt)
             return;
 
         data = evbuffer_pullup(input, packet_len);
-        header = (struct packet_header *) data;
+        header = (struct packet_header *)data;
         data += sizeof(struct packet_header);
 
         if (PROTO_PACKED == header->proto) {
             size_t unpacked_len = MAX_PACKET_SIZE;
-            unsigned char *unpacked = (unsigned char *) malloc(unpacked_len);
+            unsigned char *unpacked = (unsigned char *)malloc(unpacked_len);
 
             ret = uncompress_z(unpacked, &unpacked_len, data + 1, header->length - 1);
             if (Z_OK == ret) {

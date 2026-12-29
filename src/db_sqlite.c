@@ -1,13 +1,13 @@
-#include "db.h"
 #include <ctype.h>
-#include <threads.h>
 #include <string.h>
+#include <threads.h>
+#include "db.h"
 
 #include <sqlite3.h>
-#include "ed2k_proto.h"
-#include "packet.h"
-#include "log.h"
 #include "client.h"
+#include "ed2k_proto.h"
+#include "log.h"
+#include "packet.h"
 
 static uint64_t sdbm(const unsigned char *str, size_t length)
 {
@@ -20,32 +20,32 @@ static uint64_t sdbm(const unsigned char *str, size_t length)
     return hash;
 }
 
-#define DB_NAME                 "file:memdb?mode=memory&cache=shared"
-#define DB_OPEN_FLAGS           SQLITE_OPEN_CREATE|SQLITE_OPEN_READWRITE|SQLITE_OPEN_NOMUTEX|SQLITE_OPEN_SHAREDCACHE|SQLITE_OPEN_URI
-#define MAX_NAME_TERM_LEN       2048
+#define DB_NAME "file:memdb?mode=memory&cache=shared"
+#define DB_OPEN_FLAGS \
+    SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX | SQLITE_OPEN_SHAREDCACHE | SQLITE_OPEN_URI
+#define MAX_NAME_TERM_LEN 2048
 
-#define DB_CHECK(x)         if (!(x)) goto failed;
-#define MAKE_FID(x)         sdbm((x), 16)
-#define MAKE_SID(x)         ( ((uint64_t)(x)->id<<32) | (uint64_t)(x)->port )
-#define GET_SID_ID(sid)     (uint32_t)((sid)>>32)
-#define GET_SID_PORT(sid)   (uint16_t)(sid)
+#define DB_CHECK(x) \
+    if (!(x))       \
+        goto failed;
+#define MAKE_FID(x)       sdbm((x), 16)
+#define MAKE_SID(x)       (((uint64_t)(x)->id << 32) | (uint64_t)(x)->port)
+#define GET_SID_ID(sid)   (uint32_t)((sid) >> 32)
+#define GET_SID_PORT(sid) (uint16_t)(sid)
 
 enum query_statements {
     SHARE_FILE,
     SHARE_SRC,
     REMOVE_SRC,
     GET_SRC,
-    STMT_COUNT
+    STMT_COUNT,
 };
 
 /* Connections share the cache, where a table being read can not be written by
  * another connection (and vice versa): sqlite fails with SQLITE_LOCKED instead of waiting. */
 static mtx_t s_db_mutex;
 
-static void init_db_mutex(void)
-{
-    mtx_init(&s_db_mutex, mtx_plain);
-}
+static void init_db_mutex(void) { mtx_init(&s_db_mutex, mtx_plain); }
 
 static thread_local sqlite3 *s_db;
 static thread_local sqlite3_stmt *s_stmt[STMT_COUNT];
@@ -53,75 +53,75 @@ static thread_local sqlite3_stmt *s_stmt[STMT_COUNT];
 bool db_create(void)
 {
     static const char query[] =
-            "PRAGMA synchronous = 0;"
-                    "PRAGMA journal_mode = MEMORY;"
+        "PRAGMA synchronous = 0;"
+        "PRAGMA journal_mode = MEMORY;"
 
-                    "CREATE TABLE IF NOT EXISTS files ("
-                    "   fid INTEGER PRIMARY KEY,"
-                    "	hash BLOB NOT NULL,"
-                    "	name TEXT NOT NULL,"
-                    "   ext TEXT,"
-                    "   size INTEGER NOT NULL,"
-                    "   type INTEGER NOT NULL,"
-                    "   srcavail INTEGER DEFAULT 0,"
-                    "   srccomplete INTEGER DEFAULT 0,"
-                    "   rating INTEGER DEFAULT 0,"
-                    "   rated_count INTEGER DEFAULT 0,"
-                    "   mlength INTEGER,"
-                    "   mbitrate INTEGER,"
-                    "   mcodec TEXT"
-                    ");"
+        "CREATE TABLE IF NOT EXISTS files ("
+        "   fid INTEGER PRIMARY KEY,"
+        "	hash BLOB NOT NULL,"
+        "	name TEXT NOT NULL,"
+        "   ext TEXT,"
+        "   size INTEGER NOT NULL,"
+        "   type INTEGER NOT NULL,"
+        "   srcavail INTEGER DEFAULT 0,"
+        "   srccomplete INTEGER DEFAULT 0,"
+        "   rating INTEGER DEFAULT 0,"
+        "   rated_count INTEGER DEFAULT 0,"
+        "   mlength INTEGER,"
+        "   mbitrate INTEGER,"
+        "   mcodec TEXT"
+        ");"
 
-                    "CREATE VIRTUAL TABLE IF NOT EXISTS fnames USING fts5 ("
-                    "   name, content='files', content_rowid='fid', tokenize='unicode61'"
-                    ");"
+        "CREATE VIRTUAL TABLE IF NOT EXISTS fnames USING fts5 ("
+        "   name, content='files', content_rowid='fid', tokenize='unicode61'"
+        ");"
 
-                    "CREATE TABLE IF NOT EXISTS sources ("
-                    "   fid INTEGER NOT NULL,"
-                    "   sid INTEGER NOT NULL,"
-                    "   complete INTEGER,"
-                    "   rating INTEGER"
-                    ");"
-                    "CREATE INDEX IF NOT EXISTS sources_fid_i"
-                    "   ON sources(fid);"
-                    "CREATE INDEX IF NOT EXISTS sources_sid_i"
-                    "   ON sources(sid);"
+        "CREATE TABLE IF NOT EXISTS sources ("
+        "   fid INTEGER NOT NULL,"
+        "   sid INTEGER NOT NULL,"
+        "   complete INTEGER,"
+        "   rating INTEGER"
+        ");"
+        "CREATE INDEX IF NOT EXISTS sources_fid_i"
+        "   ON sources(fid);"
+        "CREATE INDEX IF NOT EXISTS sources_sid_i"
+        "   ON sources(sid);"
 
-                    "CREATE TRIGGER IF NOT EXISTS sources_ai AFTER INSERT ON sources BEGIN"
-                    "   UPDATE files SET srcavail=srcavail+1,srccomplete=srccomplete+new.complete,"
-                    "       rating=rating+new.rating, rated_count = CASE WHEN new.rating<>0 THEN rated_count+1 ELSE rated_count END"
-                    "   WHERE fid=new.fid;"
-                    "END;"
-                    "CREATE TRIGGER IF NOT EXISTS sources_bd BEFORE DELETE ON sources BEGIN"
-                    "   UPDATE files SET srcavail=srcavail-1,srccomplete=srccomplete-old.complete,"
-                    "       rating=rating-old.rating, rated_count = CASE WHEN old.rating<>0 THEN rated_count-1 ELSE rated_count END"
-                    "   WHERE fid=old.fid;"
-                    "END;"
+        "CREATE TRIGGER IF NOT EXISTS sources_ai AFTER INSERT ON sources BEGIN"
+        "   UPDATE files SET srcavail=srcavail+1,srccomplete=srccomplete+new.complete,"
+        "       rating=rating+new.rating, rated_count = CASE WHEN new.rating<>0 THEN rated_count+1 ELSE rated_count END"
+        "   WHERE fid=new.fid;"
+        "END;"
+        "CREATE TRIGGER IF NOT EXISTS sources_bd BEFORE DELETE ON sources BEGIN"
+        "   UPDATE files SET srcavail=srcavail-1,srccomplete=srccomplete-old.complete,"
+        "       rating=rating-old.rating, rated_count = CASE WHEN old.rating<>0 THEN rated_count-1 ELSE rated_count END"
+        "   WHERE fid=old.fid;"
+        "END;"
 
-                    // delete when no sources available
-                    " CREATE TRIGGER IF NOT EXISTS files_au AFTER UPDATE ON files WHEN new.srcavail=0 BEGIN"
-                    "   DELETE FROM files WHERE fid=new.fid;"
-                    "END;"
+        // delete when no sources available
+        " CREATE TRIGGER IF NOT EXISTS files_au AFTER UPDATE ON files WHEN new.srcavail=0 BEGIN"
+        "   DELETE FROM files WHERE fid=new.fid;"
+        "END;"
 
-                    // update on file name change
-                    "CREATE TRIGGER IF NOT EXISTS files_fts1 BEFORE UPDATE ON files WHEN new.name<>old.name BEGIN"
-                    "   INSERT INTO fnames(fnames, rowid, name) VALUES('delete', old.fid, old.name);"
-                    "END;"
-                    "CREATE TRIGGER IF NOT EXISTS files_fts2 AFTER UPDATE ON files WHEN new.name<>old.name BEGIN"
-                    "   INSERT INTO fnames(rowid, name) VALUES(new.fid, new.name);"
-                    "END;"
-                    // delete
-                    "CREATE TRIGGER IF NOT EXISTS files_fts3 BEFORE DELETE ON files BEGIN"
-                    "   INSERT INTO fnames(fnames, rowid, name) VALUES('delete', old.fid, old.name);"
-                    "END;"
-                    // insert
-                    "CREATE TRIGGER IF NOT EXISTS files_fts4 AFTER INSERT ON files BEGIN"
-                    "   INSERT INTO fnames(rowid, name) VALUES(new.fid, new.name);"
-                    "END;"
+        // update on file name change
+        "CREATE TRIGGER IF NOT EXISTS files_fts1 BEFORE UPDATE ON files WHEN new.name<>old.name BEGIN"
+        "   INSERT INTO fnames(fnames, rowid, name) VALUES('delete', old.fid, old.name);"
+        "END;"
+        "CREATE TRIGGER IF NOT EXISTS files_fts2 AFTER UPDATE ON files WHEN new.name<>old.name BEGIN"
+        "   INSERT INTO fnames(rowid, name) VALUES(new.fid, new.name);"
+        "END;"
+        // delete
+        "CREATE TRIGGER IF NOT EXISTS files_fts3 BEFORE DELETE ON files BEGIN"
+        "   INSERT INTO fnames(fnames, rowid, name) VALUES('delete', old.fid, old.name);"
+        "END;"
+        // insert
+        "CREATE TRIGGER IF NOT EXISTS files_fts4 AFTER INSERT ON files BEGIN"
+        "   INSERT INTO fnames(rowid, name) VALUES(new.fid, new.name);"
+        "END;"
 
-                    "DELETE FROM files;"
-                    "INSERT INTO fnames(fnames) VALUES('delete-all');"
-                    "DELETE FROM sources;";
+        "DELETE FROM files;"
+        "INSERT INTO fnames(fnames) VALUES('delete-all');"
+        "DELETE FROM sources;";
 
     static once_flag mutex_once = ONCE_FLAG_INIT;
     int err;
@@ -157,13 +157,13 @@ bool db_open(void)
     int err;
     size_t i;
     static const char *queries[STMT_COUNT] = {
-            [SHARE_FILE] =
-                    "INSERT INTO files(fid,hash,name,ext,size,type,mlength,mbitrate,mcodec) VALUES(?,?,?,?,?,?,?,?,?)"
-                    "   ON CONFLICT(fid) DO UPDATE SET name=excluded.name,ext=excluded.ext,size=excluded.size,"
-                    "       type=excluded.type,mlength=excluded.mlength,mbitrate=excluded.mbitrate,mcodec=excluded.mcodec",
-            [SHARE_SRC] = "INSERT INTO sources(fid,sid,complete,rating) VALUES(?,?,?,?)",
-            [REMOVE_SRC] = "DELETE FROM sources WHERE sid=?",
-            [GET_SRC] = "SELECT sid FROM sources WHERE fid=? LIMIT ?",
+        [SHARE_FILE] =
+            "INSERT INTO files(fid,hash,name,ext,size,type,mlength,mbitrate,mcodec) VALUES(?,?,?,?,?,?,?,?,?)"
+            "   ON CONFLICT(fid) DO UPDATE SET name=excluded.name,ext=excluded.ext,size=excluded.size,"
+            "       type=excluded.type,mlength=excluded.mlength,mbitrate=excluded.mbitrate,mcodec=excluded.mcodec",
+        [SHARE_SRC] = "INSERT INTO sources(fid,sid,complete,rating) VALUES(?,?,?,?)",
+        [REMOVE_SRC] = "DELETE FROM sources WHERE sid=?",
+        [GET_SRC] = "SELECT sid FROM sources WHERE fid=? LIMIT ?",
     };
 
     mtx_lock(&s_db_mutex);
@@ -178,17 +178,14 @@ bool db_open(void)
     mtx_unlock(&s_db_mutex);
     return true;
 
-    failed:
+failed:
     ED2KD_LOGERR("failed to open DB (%s)", sqlite3_errmsg(s_db));
     db_close();
     mtx_unlock(&s_db_mutex);
     return false;
 }
 
-bool db_destroy(void)
-{
-    return SQLITE_OK == sqlite3_close(s_db);
-}
+bool db_destroy(void) { return SQLITE_OK == sqlite3_close(s_db); }
 
 bool db_close(void)
 {
@@ -262,7 +259,7 @@ bool db_share_files(const struct pub_file *files, size_t count, const struct cli
     mtx_unlock(&s_db_mutex);
     return true;
 
-    failed:
+failed:
     ED2KD_LOGERR("failed to add file to db (%s)", sqlite3_errmsg(s_db));
     sqlite3_reset(s_stmt[SHARE_FILE]);
     sqlite3_reset(s_stmt[SHARE_SRC]);
@@ -282,7 +279,7 @@ bool db_remove_source(const struct client *clnt)
     mtx_unlock(&s_db_mutex);
     return true;
 
-    failed:
+failed:
     ED2KD_LOGERR("failed to remove sources from db (%s)", sqlite3_errmsg(s_db));
     sqlite3_reset(stmt);
     mtx_unlock(&s_db_mutex);
@@ -292,13 +289,13 @@ bool db_remove_source(const struct client *clnt)
 /* returns true if UTF-8 character starting at given position may be a part of a word */
 static bool is_word_char(const char *str, const char *end)
 {
-    unsigned char c = (unsigned char) *str;
+    unsigned char c = (unsigned char)*str;
 
     if (c < 0x80)
         return isalnum(c);
 
     /* U+2000..U+207F: dashes, quotes, spaces */
-    if (0xE2 == c && end - str > 1 && (0x80 == (unsigned char) str[1] || 0x81 == (unsigned char) str[1]))
+    if (0xE2 == c && end - str > 1 && (0x80 == (unsigned char)str[1] || 0x81 == (unsigned char)str[1]))
         return false;
 
     /* everything else is left to the tokenizer, continuation bytes do not start a character */
@@ -334,7 +331,7 @@ static void append_words(sqlite3_str *match, const char *str, size_t len)
         if (quoted)
             str++;
 
-        for (start = str; str < end && '"' != *str && (quoted || (*str && !isspace((unsigned char) *str))); ++str)
+        for (start = str; str < end && '"' != *str && (quoted || (*str && !isspace((unsigned char)*str))); ++str)
             words = words || is_word_char(str, end);
 
         if (words) {
@@ -379,7 +376,7 @@ static bool append_int_condition(sqlite3_str *query, const char *condition, uint
 {
     /* zero means no limit */
     if (val)
-        sqlite3_str_appendf(query, "%s%lld", condition, (sqlite3_int64) (val > INT64_MAX ? INT64_MAX : val));
+        sqlite3_str_appendf(query, "%s%lld", condition, (sqlite3_int64)(val > INT64_MAX ? INT64_MAX : val));
     else
         sqlite3_str_appendchar(query, 1, '1');
     return true;
@@ -439,40 +436,40 @@ static bool append_condition(sqlite3_str *query, const struct search_node *node,
     }
 
     switch (node->type) {
-        case ST_AND:
-        case ST_OR:
-        case ST_NOT:
-            sqlite3_str_appendchar(query, 1, '(');
-            if (!append_condition(query, node->left, required && ST_OR != node->type))
-                return false;
-            sqlite3_str_appendall(query, ST_AND == node->type ? " AND " : ST_OR == node->type ? " OR " : " AND NOT ");
-            if (!append_condition(query, node->right, required && ST_AND == node->type))
-                return false;
-            sqlite3_str_appendchar(query, 1, ')');
-            return true;
-        case ST_EXTENSION:
-            sqlite3_str_appendf(query, "f.ext=%.*Q", (int) node->str_len, node->str_val);
-            return true;
-        case ST_CODEC:
-            sqlite3_str_appendf(query, "f.mcodec=%.*Q", (int) node->str_len, node->str_val);
-            return true;
-        case ST_TYPE:
-            sqlite3_str_appendf(query, "f.type=%d", (int) get_ed2k_file_type(node->str_val, node->str_len));
-            return true;
-        case ST_MINSIZE:
-            return append_int_condition(query, "f.size>", node->int_val);
-        case ST_MAXSIZE:
-            return append_int_condition(query, "f.size<", node->int_val);
-        case ST_SRCAVAIL:
-            return append_int_condition(query, "f.srcavail>", node->int_val);
-        case ST_SRCCOMLETE:
-            return append_int_condition(query, "f.srccomplete>", node->int_val);
-        case ST_MINBITRATE:
-            return append_int_condition(query, "f.mbitrate>", node->int_val);
-        case ST_MINLENGTH:
-            return append_int_condition(query, "f.mlength>", node->int_val);
-        default:
+    case ST_AND:
+    case ST_OR:
+    case ST_NOT:
+        sqlite3_str_appendchar(query, 1, '(');
+        if (!append_condition(query, node->left, required && ST_OR != node->type))
             return false;
+        sqlite3_str_appendall(query, ST_AND == node->type ? " AND " : ST_OR == node->type ? " OR " : " AND NOT ");
+        if (!append_condition(query, node->right, required && ST_AND == node->type))
+            return false;
+        sqlite3_str_appendchar(query, 1, ')');
+        return true;
+    case ST_EXTENSION:
+        sqlite3_str_appendf(query, "f.ext=%.*Q", (int)node->str_len, node->str_val);
+        return true;
+    case ST_CODEC:
+        sqlite3_str_appendf(query, "f.mcodec=%.*Q", (int)node->str_len, node->str_val);
+        return true;
+    case ST_TYPE:
+        sqlite3_str_appendf(query, "f.type=%d", (int)get_ed2k_file_type(node->str_val, node->str_len));
+        return true;
+    case ST_MINSIZE:
+        return append_int_condition(query, "f.size>", node->int_val);
+    case ST_MAXSIZE:
+        return append_int_condition(query, "f.size<", node->int_val);
+    case ST_SRCAVAIL:
+        return append_int_condition(query, "f.srcavail>", node->int_val);
+    case ST_SRCCOMLETE:
+        return append_int_condition(query, "f.srccomplete>", node->int_val);
+    case ST_MINBITRATE:
+        return append_int_condition(query, "f.mbitrate>", node->int_val);
+    case ST_MINLENGTH:
+        return append_int_condition(query, "f.mlength>", node->int_val);
+    default:
+        return false;
     }
 }
 
@@ -483,14 +480,14 @@ static bool requires_string(const struct search_node *node)
         return true;
 
     switch (node->type) {
-        case ST_AND:
-            return requires_string(node->left) || requires_string(node->right);
-        case ST_OR:
-            return requires_string(node->left) && requires_string(node->right);
-        case ST_NOT:
-            return requires_string(node->left);
-        default:
-            return false;
+    case ST_AND:
+        return requires_string(node->left) || requires_string(node->right);
+    case ST_OR:
+        return requires_string(node->left) && requires_string(node->right);
+    case ST_NOT:
+        return requires_string(node->left);
+    default:
+        return false;
     }
 }
 
@@ -518,10 +515,10 @@ bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *cou
 
     query = sqlite3_str_new(s_db);
     sqlite3_str_appendall(query,
-            "SELECT f.hash,f.name,f.size,f.type,f.ext,f.srcavail,f.srccomplete,f.rating,f.rated_count,"
-                    "  (SELECT sid FROM sources WHERE fid=f.fid LIMIT 1) AS sid,"
-                    "  f.mlength,f.mbitrate,f.mcodec "
-                    " FROM ");
+                          "SELECT f.hash,f.name,f.size,f.type,f.ext,f.srcavail,f.srccomplete,f.rating,f.rated_count,"
+                          "  (SELECT sid FROM sources WHERE fid=f.fid LIMIT 1) AS sid,"
+                          "  f.mlength,f.mbitrate,f.mcodec "
+                          " FROM ");
     /* join reads matches one by one until the limit is reached, IN (SELECT ...) would read all of them */
     if (match_str)
         sqlite3_str_appendf(query, "fnames n JOIN files f ON f.fid=n.rowid WHERE fnames MATCH %Q AND ", match_str);
@@ -529,7 +526,7 @@ bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *cou
         sqlite3_str_appendall(query, "files f WHERE ");
     sqlite3_free(match_str);
     err = err && append_condition(query, root, true);
-    sqlite3_str_appendf(query, " LIMIT %lld", (sqlite3_int64) *count);
+    sqlite3_str_appendf(query, " LIMIT %lld", (sqlite3_int64)*count);
     query_str = sqlite3_str_finish(query);
     if (!err || !query_str) {
         ED2KD_LOGERR("failed to build search query");
@@ -550,18 +547,18 @@ bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *cou
 
         memset(&sfile, 0, sizeof sfile);
 
-        sfile.hash = (const unsigned char *) sqlite3_column_blob(stmt, col++);
+        sfile.hash = (const unsigned char *)sqlite3_column_blob(stmt, col++);
 
         sfile.name_len = sqlite3_column_bytes(stmt, col);
         sfile.name_len = sfile.name_len > MAX_FILENAME_LEN ? MAX_FILENAME_LEN : sfile.name_len;
-        sfile.name = (const char *) sqlite3_column_text(stmt, col++);
+        sfile.name = (const char *)sqlite3_column_text(stmt, col++);
 
         sfile.size = sqlite3_column_int64(stmt, col++);
         sfile.type = sqlite3_column_int(stmt, col++);
 
         sfile.ext_len = sqlite3_column_bytes(stmt, col);
         sfile.ext_len = sfile.ext_len > MAX_FILEEXT_LEN ? MAX_FILEEXT_LEN : sfile.ext_len;
-        sfile.ext = (const char *) sqlite3_column_text(stmt, col++);
+        sfile.ext = (const char *)sqlite3_column_text(stmt, col++);
 
         sfile.srcavail = sqlite3_column_int(stmt, col++);
         sfile.srccomplete = sqlite3_column_int(stmt, col++);
@@ -577,7 +574,7 @@ bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *cou
 
         sfile.media_codec_len = sqlite3_column_bytes(stmt, col);
         sfile.media_codec_len = sfile.media_codec_len > MAX_MCODEC_LEN ? MAX_MCODEC_LEN : sfile.media_codec_len;
-        sfile.media_codec = (const char *) sqlite3_column_text(stmt, col++);
+        sfile.media_codec = (const char *)sqlite3_column_text(stmt, col++);
 
         write_search_file(buf, &sfile);
 
@@ -592,7 +589,7 @@ bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *cou
     *count = i;
     return true;
 
-    failed:
+failed:
     ED2KD_LOGERR("failed perform search query (%s)", sqlite3_errmsg(s_db));
     sqlite3_finalize(stmt);
     mtx_unlock(&s_db_mutex);
@@ -628,7 +625,7 @@ bool db_get_sources(const unsigned char *hash, struct file_source *sources, uint
     *count = i;
     return true;
 
-    failed:
+failed:
     ED2KD_LOGERR("failed to get sources from db (%s)", sqlite3_errmsg(s_db));
     sqlite3_reset(stmt);
     mtx_unlock(&s_db_mutex);

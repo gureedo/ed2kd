@@ -1,22 +1,22 @@
 #pragma once
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <uthash.h>
-#include <stdatomic.h>
 #include "util.h"
 
 struct search_node;
 struct shared_file_entry;
 struct pub_file;
 
-#define MAX_NICK_LEN        255
-#define MAX_FOUND_SOURCES   200 // todo: move to config
-#define MAX_FOUND_FILES     200 // todo: move to config
+#define MAX_NICK_LEN      255
+#define MAX_FOUND_SOURCES 200 // todo: move to config
+#define MAX_FOUND_FILES   200 // todo: move to config
 
 enum portcheck_result {
     PORTCHECK_FAILED,
-    PORTCHECK_SUCCESS
+    PORTCHECK_SUCCESS,
 };
 
 struct client {
@@ -37,9 +37,9 @@ struct client {
     /* shared files counter */
     uint32_t file_count;
     /* remote port check status flag */
-    bool portcheck_finished:1;
+    bool portcheck_finished : 1;
     /* lowid flag */
-    bool lowid:1;
+    bool lowid : 1;
     /* set of already shared files hashes */
     struct shared_file_entry *shared_files;
 
@@ -66,11 +66,11 @@ struct client {
     struct token_bucket limit_search;
 
 #ifdef USE_DEBUG
-        /* for debugging only */
-        struct {
-                /* ip address string */
-                char ip_str[16];
-        } dbg;
+    /* for debugging only */
+    struct {
+        /* ip address string */
+        char ip_str[16];
+    } dbg;
 #endif
 };
 
@@ -82,10 +82,7 @@ struct client *client_new(void);
 
 void client_delete(struct client *clnt);
 
-static inline void client_addref(struct client *clnt)
-{
-    atomic_fetch_add(&clnt->ref_cnt, 1);
-}
+static inline void client_addref(struct client *clnt) { atomic_fetch_add(&clnt->ref_cnt, 1); }
 
 static inline void client_decref(struct client *clnt)
 {

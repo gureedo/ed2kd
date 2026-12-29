@@ -6,12 +6,16 @@
 #include "ed2kd.hpp"
 
 class Bytes {
-public:
+  public:
     Bytes &u8(uint8_t v) { return num(v, 1); }
     Bytes &u16(uint16_t v) { return num(v, 2); }
     Bytes &u32(uint32_t v) { return num(v, 4); }
     Bytes &u64(uint64_t v) { return num(v, 8); }
-    Bytes &raw(const std::string &s) { data_ += s; return *this; }
+    Bytes &raw(const std::string &s)
+    {
+        data_ += s;
+        return *this;
+    }
     Bytes &str(const std::string &s) { return u16(static_cast<uint16_t>(s.size())).raw(s); }
 
     Bytes &tag(uint8_t type, uint8_t name) { return u8(type).u16(1).u8(name); }
@@ -24,7 +28,7 @@ public:
         return Bytes().u8(proto).u32(static_cast<uint32_t>(data_.size() + 1)).u8(opcode).raw(data_).get();
     }
 
-private:
+  private:
     Bytes &num(uint64_t v, int size)
     {
         for (; size > 0; --size, v >>= 8)
@@ -35,7 +39,4 @@ private:
     std::string data_;
 };
 
-inline std::string hash_of(char c)
-{
-    return std::string(ED2K_HASH_SIZE, c);
-}
+inline std::string hash_of(char c) { return std::string(ED2K_HASH_SIZE, c); }

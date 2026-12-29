@@ -1,7 +1,7 @@
 #include "util.h"
+#include <event2/util.h>
 #include <stdio.h>
 #include <string.h>
-#include <event2/util.h>
 #include "ed2k_proto.h"
 
 #ifdef _WIN32
@@ -34,7 +34,7 @@ int hex2bin(const char *src, unsigned char *dst, size_t dst_len)
         if (lo < 0)
             return -1;
 
-        dst[i] = (unsigned char) (hi * 16 + lo);
+        dst[i] = (unsigned char)(hi * 16 + lo);
     }
 
     return 0;
@@ -59,7 +59,7 @@ int bin2hex(const unsigned char *src, char *dst, size_t dst_len)
 
 void get_random_user_hash(unsigned char *hash)
 {
-    evutil_secure_rng_get_bytes((char *) hash, ED2K_HASH_SIZE);
+    evutil_secure_rng_get_bytes((char *)hash, ED2K_HASH_SIZE);
     hash[6] = 14;
     hash[15] = 111;
 }
@@ -70,14 +70,14 @@ uint8_t get_ed2k_file_type(const char *type, size_t len)
         const char *name;
         uint8_t type;
     } types[] = {
-            {FTS_AUDIO, FT_AUDIO},
-            {FTS_VIDEO, FT_VIDEO},
-            {FTS_IMAGE, FT_IMAGE},
-            {FTS_DOCUMENT, FT_DOCUMENT},
-            {FTS_PROGRAM, FT_PROGRAM},
-            {FTS_ARCHIVE, FT_ARCHIVE},
-            {FTS_CDIMAGE, FT_CDIMAGE},
-            {FTS_EMULECOLLECTION, FT_EMULECOLLECTION},
+        {FTS_AUDIO,           FT_AUDIO          },
+        {FTS_VIDEO,           FT_VIDEO          },
+        {FTS_IMAGE,           FT_IMAGE          },
+        {FTS_DOCUMENT,        FT_DOCUMENT       },
+        {FTS_PROGRAM,         FT_PROGRAM        },
+        {FTS_ARCHIVE,         FT_ARCHIVE        },
+        {FTS_CDIMAGE,         FT_CDIMAGE        },
+        {FTS_EMULECOLLECTION, FT_EMULECOLLECTION},
     };
     size_t i;
 
@@ -130,7 +130,7 @@ size_t get_cpu_count(void)
     return info.dwNumberOfProcessors;
 #else
     long count = sysconf(_SC_NPROCESSORS_ONLN);
-    return count > 0 ? (size_t) count : 1;
+    return count > 0 ? (size_t)count : 1;
 #endif
 }
 

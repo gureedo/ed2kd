@@ -5,16 +5,16 @@
 */
 
 #include <stdbool.h>
-#include <stdint.h>
 #include <stddef.h>
+#include <stdint.h>
 
 struct evbuffer;
 struct client;
 struct file_source;
 
-#define MAX_FILENAME_LEN    255
-#define MAX_MCODEC_LEN      64
-#define MAX_FILEEXT_LEN     16
+#define MAX_FILENAME_LEN 255
+#define MAX_MCODEC_LEN   64
+#define MAX_FILEEXT_LEN  16
 
 struct pub_file {
     unsigned char hash[16];
@@ -54,7 +54,7 @@ struct search_node {
     enum search_node_type type;
     struct search_node *parent;
     /* subtree consists of ST_STRING nodes and operators only */
-    bool string_term:1;
+    bool string_term : 1;
     union {
         struct {
             uint16_t str_len;

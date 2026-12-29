@@ -1,0 +1,10 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 120
+BreakBeforeBraces: Custom
+BraceWrapping: {AfterFunction: true}
+AlignConsecutiveMacros: Consecutive
+AlignEscapedNewlines: Left
+AlignArrayOfStructures: Left
+IncludeCategories: [{Regex: '^<', Priority: 1}, {Regex: '.*', Priority: 2}]
+ForEachMacros: [HASH_ITER, DL_FOREACH_SAFE]

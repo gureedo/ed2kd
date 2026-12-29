@@ -6,7 +6,7 @@ using testing::Return;
 @brief server side of the port check connection, the test acts as a client's listening port
 */
 class PortCheck : public ServerTest {
-protected:
+  protected:
     void SetUp() override
     {
         ServerTest::SetUp();
