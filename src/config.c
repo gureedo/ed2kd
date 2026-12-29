@@ -99,7 +99,7 @@ static int config_handler(void *user, const char *section, const char *name, con
         break;
 
     case CFG_SERVER_HASH:
-        ok = ED2K_HASH_SIZE * 2 == strlen(value) && 0 == hex2bin(value, cfg->hash, ED2K_HASH_SIZE);
+        ok = (size_t)ED2K_HASH_SIZE * 2 == strlen(value) && 0 == hex2bin(value, cfg->hash, ED2K_HASH_SIZE);
         break;
 
     case CFG_SERVER_NAME:
@@ -148,6 +148,9 @@ static int config_handler(void *user, const char *section, const char *name, con
             break;
         case CFG_MAX_SEARCHES_LIMIT:
             cfg->max_searches_limit = val;
+            break;
+        default:
+            // not an integer option, handled above
             break;
         }
         break;

@@ -47,7 +47,7 @@ void portcheck_read_cb(struct bufferevent *bev, void *ctx)
     job->type = JOB_PORTCHECK_READ;
     job->clnt = (struct client *)ctx;
 
-    server_add_job((struct job *)job);
+    server_add_job(job);
 }
 
 void portcheck_timeout_cb(evutil_socket_t fd, short events, void *ctx)

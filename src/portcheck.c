@@ -64,6 +64,9 @@ static bool process_packet(struct packet_buffer *pb, uint8_t opcode, struct clie
         PB_CHECK(process_hello_answer(pb, clnt));
         client_portcheck_finish(clnt, PORTCHECK_SUCCESS);
         break;
+    default:
+        // other packets are ignored
+        break;
     }
 
     return true;
@@ -109,7 +112,7 @@ void portcheck_read(struct client *clnt)
         if (packet_len > src_len)
             return;
 
-        data = evbuffer_pullup(input, packet_len);
+        data = evbuffer_pullup(input, (ev_ssize_t)packet_len);
         header = (struct packet_header *)data;
         data += sizeof(struct packet_header);
 

@@ -43,6 +43,8 @@ class Ed2kdConan(ConanFile):
         CMakeDeps(self).generate()
         tc = CMakeToolchain(self)
         tc.cache_variables["ED2KD_VERSION"] = str(self.version)
+        # compile_commands.json for clang-tidy and editors
+        tc.cache_variables["CMAKE_EXPORT_COMPILE_COMMANDS"] = True
         tc.generate()
 
     def build(self):

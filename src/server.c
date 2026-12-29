@@ -396,7 +396,7 @@ static bool process_packet(struct packet_buffer *pb, uint8_t opcode, struct clie
         return true;
 
     case OP_SEARCHREQUEST:
-        if (!token_bucket_update(&clnt->limit_search, g_srv.cfg->max_searches_limit)) {
+        if (!token_bucket_update(&clnt->limit_search, (double)g_srv.cfg->max_searches_limit)) {
             ED2KD_LOGDBG("search limit reached for %u", clnt->id);
             client_delete(clnt);
             return false;
@@ -418,7 +418,7 @@ static bool process_packet(struct packet_buffer *pb, uint8_t opcode, struct clie
         return true;
 
     case OP_OFFERFILES:
-        if (!token_bucket_update(&clnt->limit_offer, g_srv.cfg->max_offers_limit)) {
+        if (!token_bucket_update(&clnt->limit_offer, (double)g_srv.cfg->max_offers_limit)) {
             ED2KD_LOGDBG("offer limit reached for %u", clnt->id);
             client_delete(clnt);
             return false;
@@ -431,9 +431,8 @@ static bool process_packet(struct packet_buffer *pb, uint8_t opcode, struct clie
         return true;
 
     case OP_GETSOURCES_OBFU:
-        return true;
-
     case OP_REJECT:
+        // ignored
         return true;
 
     default:
@@ -484,7 +483,7 @@ void server_read(struct client *clnt)
         if (packet_len > src_len)
             return;
 
-        data = evbuffer_pullup(input, packet_len);
+        data = evbuffer_pullup(input, (ev_ssize_t)packet_len);
         header = (struct packet_header *)data;
         data += sizeof(struct packet_header);
 

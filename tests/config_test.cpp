@@ -10,6 +10,8 @@
 using testing::HasSubstr;
 using testing::StartsWith;
 
+namespace {
+
 class Config : public testing::Test {
   protected:
     void TearDown() override
@@ -114,3 +116,5 @@ INSTANTIATE_TEST_SUITE_P(Values, ConfigInvalid,
                                          std::make_pair("server_hash", "cc90"),
                                          std::make_pair("server_hash", "zz9039c4e1b90e12756c50885dbe0e6f")),
                          [](const auto &info) { return "case" + std::to_string(info.index); });
+
+} // namespace

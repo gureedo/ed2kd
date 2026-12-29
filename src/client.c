@@ -40,8 +40,8 @@ struct client *client_new(void)
         evconnlistener_disable(g_srv.tcp_listener);
     }
 
-    token_bucket_init(&clnt->limit_offer, g_srv.cfg->max_offers_limit);
-    token_bucket_init(&clnt->limit_search, g_srv.cfg->max_searches_limit);
+    token_bucket_init(&clnt->limit_offer, (double)g_srv.cfg->max_offers_limit);
+    token_bucket_init(&clnt->limit_search, (double)g_srv.cfg->max_searches_limit);
 
     return clnt;
 }

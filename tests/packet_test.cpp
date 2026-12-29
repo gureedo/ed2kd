@@ -2,6 +2,8 @@
 
 #include "bytes.hpp"
 
+namespace {
+
 class SearchFile : public testing::Test {
   protected:
     SearchFile()
@@ -101,3 +103,5 @@ TEST(PacketBuffer, StringIsTruncatedButSkippedCompletely)
 malformed:
     FAIL();
 }
+
+} // namespace

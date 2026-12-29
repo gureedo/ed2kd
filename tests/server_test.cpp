@@ -6,7 +6,6 @@
 #include <chrono>
 #include <thread>
 
-using testing::_;
 using testing::DoAll;
 using testing::ElementsAre;
 using testing::Field;
@@ -22,16 +21,16 @@ bool db_share_files(const struct pub_file *files, size_t count, const struct cli
     return MockDb::instance->share_files(files, count, owner);
 }
 
-bool db_remove_source(const struct client *owner) { return MockDb::instance->remove_source(owner); }
+bool db_remove_source(const struct client *clnt) { return MockDb::instance->remove_source(clnt); }
 
 bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *count)
 {
     return MockDb::instance->search_files(root, buf, count);
 }
 
-bool db_get_sources(const unsigned char *hash, struct file_source *sources, uint8_t *size)
+bool db_get_sources(const unsigned char *hash, struct file_source *sources, uint8_t *count)
 {
-    return MockDb::instance->get_sources(hash, sources, size);
+    return MockDb::instance->get_sources(hash, sources, count);
 }
 
 bool db_open(void) { return true; }
@@ -127,7 +126,11 @@ std::vector<Packet> ServerTest::received()
     return res;
 }
 
-static auto Opcode(uint8_t opcode) { return Field(&Packet::opcode, opcode); }
+namespace {
+
+using testing::_;
+
+auto Opcode(uint8_t opcode) { return Field(&Packet::opcode, opcode); }
 
 // --- packet framing
 
@@ -614,3 +617,5 @@ TEST_F(Search, TooDeepTreeIsNotExecuted)
     send(tree.packet(OP_SEARCHREQUEST));
     EXPECT_THAT(received(), ElementsAre());
 }
+
+} // namespace

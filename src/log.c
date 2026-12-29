@@ -3,7 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-void _ed2kd_log(enum log_severity svrt, const char *fmt, ...)
+void ed2kd_log(enum log_severity svrt, const char *fmt, ...)
 {
     char buf[1024];
     const char *severity_str;

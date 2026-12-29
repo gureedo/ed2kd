@@ -113,13 +113,13 @@ void send_server_list(struct bufferevent *bev)
 
 void send_reject(struct bufferevent *bev)
 {
-    static const char data[] = {PROTO_EDONKEY, 1, 0, 0, 0, OP_REJECT};
+    static const unsigned char data[] = {PROTO_EDONKEY, 1, 0, 0, 0, OP_REJECT};
     bufferevent_write(bev, &data, sizeof(data));
 }
 
 void send_callback_fail(struct bufferevent *bev)
 {
-    static const char data[] = {PROTO_EDONKEY, 1, 0, 0, 0, OP_CALLBACK_FAIL};
+    static const unsigned char data[] = {PROTO_EDONKEY, 1, 0, 0, 0, OP_CALLBACK_FAIL};
     bufferevent_write(bev, &data, sizeof(data));
 }
 

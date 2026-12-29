@@ -22,7 +22,7 @@ static uint64_t sdbm(const unsigned char *str, size_t length)
 
 #define DB_NAME "file:memdb?mode=memory&cache=shared"
 #define DB_OPEN_FLAGS \
-    SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX | SQLITE_OPEN_SHAREDCACHE | SQLITE_OPEN_URI
+    (SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX | SQLITE_OPEN_SHAREDCACHE | SQLITE_OPEN_URI)
 #define MAX_NAME_TERM_LEN 2048
 
 #define DB_CHECK(x) \
@@ -225,7 +225,7 @@ bool db_share_files(const struct pub_file *files, size_t count, const struct cli
         // find extension
         ext = file_extension(files->name, files->name_len);
         if (ext)
-            ext_len = files->name + files->name_len - ext;
+            ext_len = (int)(files->name + files->name_len - ext);
         else
             ext_len = 0;
 

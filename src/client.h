@@ -90,7 +90,7 @@ static inline void client_decref(struct client *clnt)
         client_delete(clnt);
 }
 
-void client_portcheck_start(struct client *client);
+void client_portcheck_start(struct client *clnt);
 
 void client_portcheck_finish(struct client *clnt, enum portcheck_result result);
 

@@ -43,7 +43,7 @@ int hex2bin(const char *src, unsigned char *dst, size_t dst_len)
 int bin2hex(const unsigned char *src, char *dst, size_t dst_len)
 {
     size_t i, j;
-    static unsigned char hex[] = "0123456789abcdef";
+    static const char hex[] = "0123456789abcdef";
 
     if (dst_len % 2 == 0)
         return -1;
@@ -119,7 +119,7 @@ size_t copy_str(char *dst, size_t dst_size, const char *src)
 void msec_to_timeval(int msec, struct timeval *tv)
 {
     tv->tv_sec = msec / 1000;
-    tv->tv_usec = (msec % 1000) * 1000;
+    tv->tv_usec = (msec % 1000) * 1000L;
 }
 
 size_t get_cpu_count(void)
@@ -144,7 +144,7 @@ bool token_bucket_update(struct token_bucket *bucket, double max_tokens)
         passed = 0;
 
     bucket->last_update = now;
-    bucket->tokens += passed * max_tokens;
+    bucket->tokens += (double)passed * max_tokens;
     if (bucket->tokens > max_tokens)
         bucket->tokens = max_tokens;
     if (bucket->tokens < 1.0) {

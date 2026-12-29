@@ -1,6 +1,6 @@
 #include "server_fixture.hpp"
 
-using testing::Return;
+namespace {
 
 /**
 @brief server side of the port check connection, the test acts as a client's listening port
@@ -74,3 +74,5 @@ TEST_F(PortCheck, TimeoutGivesLowId)
     portcheck_timeout(clnt_);
     EXPECT_TRUE(clnt_->lowid);
 }
+
+} // namespace

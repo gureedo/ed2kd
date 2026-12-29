@@ -21,7 +21,7 @@ struct client;
 #define MAX_SERVER_DESCR_LEN 64
 #define MAX_SEARCH_FILES     200
 #define MAX_SEARCH_NODES     256
-#define MAX_PACKET_SIZE      (300 * 1024)
+#define MAX_PACKET_SIZE      ((size_t)300 * 1024)
 
 struct server_config {
     /* listen ip address */

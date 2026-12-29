@@ -13,6 +13,8 @@
 using testing::ElementsAre;
 using testing::UnorderedElementsAre;
 
+namespace {
+
 class Db : public testing::Test {
   protected:
     void SetUp() override
@@ -138,6 +140,7 @@ class Db : public testing::Test {
         uint8_t count = 200;
         std::vector<uint32_t> res;
         EXPECT_TRUE(db_get_sources(reinterpret_cast<const unsigned char *>(hash_of(hash).data()), src, &count));
+        res.reserve(count);
         for (int i = 0; i < count; ++i)
             res.push_back(src[i].ip);
         return res;
@@ -349,3 +352,5 @@ TEST_F(Db, ConcurrentAccess)
     EXPECT_EQ(0, failures);
     EXPECT_THAT(sources('A'), ElementsAre(0x01020304u));
 }
+
+} // namespace

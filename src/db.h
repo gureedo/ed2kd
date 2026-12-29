@@ -96,7 +96,7 @@ bool db_share_files(const struct pub_file *files, size_t count, const struct cli
 /**
 @return true on success
 */
-bool db_remove_source(const struct client *owner);
+bool db_remove_source(const struct client *clnt);
 
 /**
 @return true on success
@@ -106,4 +106,4 @@ bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *cou
 /**
 @return true on success
 */
-bool db_get_sources(const unsigned char *hash, struct file_source *out_sources, uint8_t *size);
+bool db_get_sources(const unsigned char *hash, struct file_source *sources, uint8_t *count);
