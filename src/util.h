@@ -1,13 +1,15 @@
-#ifndef ED2KD_UTIL_H
-#define ED2KD_UTIL_H
+#pragma once
 
 /**
 @file util.h utilities
 */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <time.h>
+
+struct timeval;
 
 #ifdef USE_DEBUG
 #define DEBUG_ONLY(x) x
@@ -15,7 +17,12 @@
 #define DEBUG_ONLY(x)
 #endif
 
-#define THREAD_LOCAL __thread
+/* alloca */
+#ifdef _WIN32
+#include <malloc.h>
+#else
+#include <alloca.h>
+#endif
 
 #ifndef ARRAY_SIZE
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
@@ -60,6 +67,28 @@ uint8_t get_ed2k_file_type(const char *type, size_t len);
 */
 const char *file_extension(const char *name, size_t len);
 
+/**
+@brief copy string, truncate it if destination buffer is too small
+@param dst       destination buffer
+@param dst_size  destination buffer size, including null character
+@param src       source string
+@return length of resulting string
+*/
+size_t copy_str(char *dst, size_t dst_size, const char *src);
+
+/**
+@brief convert milliseconds to timeval
+@param msec   milliseconds
+@param tv     destination
+*/
+void msec_to_timeval(int msec, struct timeval *tv);
+
+/**
+@brief get number of online processors
+@return processors count, at least 1
+*/
+size_t get_cpu_count(void);
+
 struct token_bucket {
     double tokens;
     time_t last_update;
@@ -80,9 +109,6 @@ static inline void token_bucket_init(struct token_bucket *bucket, double tokens)
 @brief try to get one token from bucket
 @param bucket pinter to target bucket
 @param max_tokens maximum number of tokens per second
-@return non-zero on success
+@return true on success
 */
-int token_bucket_update(struct token_bucket *bucket, double max_tokens);
-
-
-#endif // ED2KD_UTIL_H
+bool token_bucket_update(struct token_bucket *bucket, double max_tokens);

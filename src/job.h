@@ -1,7 +1,5 @@
-#ifndef ED2KD_JOB_H
-#define ED2KD_JOB_H
+#pragma once
 
-#include "queue.h"
 #include <event2/util.h>
 
 struct sockaddr;
@@ -21,15 +19,13 @@ enum job_type {
 struct job {
     enum job_type type;
     struct client *clnt;
-    TAILQ_ENTRY(job) qentry;
+    struct job *prev, *next;
 };
 
 struct job_event {
     struct job hdr;
     short events;
 };
-
-TAILQ_HEAD(job_queue, job);
 
 void server_read_cb(struct bufferevent *bev, void *ctx);
 
@@ -42,5 +38,3 @@ void portcheck_read_cb(struct bufferevent *bev, void *ctx);
 void portcheck_event_cb(struct bufferevent *bev, short events, void *ctx);
 
 void portcheck_timeout_cb(evutil_socket_t fd, short events, void *ctx);
-
-#endif // ED2KD_JOB_H

@@ -1,0 +1,12 @@
+[settings]
+os=Linux
+compiler=clang
+compiler.version=23
+compiler.libcxx=libstdc++11
+compiler.cppstd=17
+
+[conf]
+tools.build:compiler_executables={"c": "clang", "cpp": "clang++"}
+# debug symbols, libraries included
+tools.build:cflags=["-g"]
+tools.build:cxxflags=["-g"]

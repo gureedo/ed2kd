@@ -1,10 +1,10 @@
-#ifndef ED2KD_DB_H
-#define ED2KD_DB_H
+#pragma once
 
 /*
 @file db.h Database stuff
 */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 
@@ -27,22 +27,22 @@ struct pub_file {
     uint32_t media_bitrate;
     uint16_t media_codec_len;
     char media_codec[MAX_MCODEC_LEN + 1];
-    unsigned char complete;
+    bool complete;
 };
 
 enum search_node_type {
     ST_EMPTY,
     // logical nodes
-            ST_AND,
+    ST_AND,
     ST_OR,
     ST_NOT,
     // string nodes
-            ST_STRING,
+    ST_STRING,
     ST_EXTENSION,
     ST_CODEC,
     ST_TYPE,
     // int nodes
-            ST_MINSIZE,
+    ST_MINSIZE,
     ST_MAXSIZE,
     ST_SRCAVAIL,
     ST_SRCCOMLETE,
@@ -53,9 +53,8 @@ enum search_node_type {
 struct search_node {
     enum search_node_type type;
     struct search_node *parent;
-    unsigned left_visited:1;
-    unsigned right_visited:1;
-    unsigned string_term:1;
+    /* subtree consists of ST_STRING nodes and operators only */
+    bool string_term:1;
     union {
         struct {
             uint16_t str_len;
@@ -70,43 +69,41 @@ struct search_node {
 };
 
 /**
-@return non-zero on success
+@return true on success
 */
-int db_create(void);
+bool db_create(void);
 
 /**
-@return non-zero on success
+@return true on success
 */
-int db_destroy(void);
+bool db_destroy(void);
 
 /**
-@return non-zero on success
+@return true on success
 */
-int db_open(void);
+bool db_open(void);
 
 /**
-@return non-zero on success
+@return true on success
 */
-int db_close(void);
+bool db_close(void);
 
 /**
-@return non-zero on success
+@return true on success
 */
-int db_share_files(const struct pub_file *files, size_t count, const struct client *owner);
+bool db_share_files(const struct pub_file *files, size_t count, const struct client *owner);
 
 /**
-@return non-zero on success
+@return true on success
 */
-int db_remove_source(const struct client *owner);
+bool db_remove_source(const struct client *owner);
 
 /**
-@return non-zero on success
+@return true on success
 */
-int db_search_files(struct search_node *root, struct evbuffer *buf, size_t *count);
+bool db_search_files(struct search_node *root, struct evbuffer *buf, size_t *count);
 
 /**
-@return non-zero on success
+@return true on success
 */
-int db_get_sources(const unsigned char *hash, struct file_source *out_sources, uint8_t *size);
-
-#endif // ED2KD_DB_H
+bool db_get_sources(const unsigned char *hash, struct file_source *out_sources, uint8_t *size);

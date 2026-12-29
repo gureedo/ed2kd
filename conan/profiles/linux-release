@@ -1,0 +1,16 @@
+[settings]
+build_type=Release
+
+{% set arch = detect_api.detect_arch() %}
+{% set cflags = ["-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3", "-fstack-protector-strong", "-fstack-clash-protection", "-ftrivial-auto-var-init=zero"] %}
+{% if arch in ("x86", "x86_64") %}
+{% set cflags = cflags + ["-fcf-protection=full"] %}
+{% elif arch.startswith("armv8") %}
+{% set cflags = cflags + ["-mbranch-protection=standard"] %}
+{% endif %}
+
+[conf]
+# hardening, libraries included (PIE is enabled in CMakeLists.txt)
+tools.build:cflags+={{ cflags }}
+tools.build:cxxflags+={{ cflags }}
+tools.build:exelinkflags=["-Wl,-z,relro,-z,now", "-Wl,-z,noexecstack"]

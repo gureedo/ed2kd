@@ -1,0 +1,17 @@
+# Visual Studio 2026 (MSVC 19.5x)
+
+[settings]
+os=Windows
+compiler=msvc
+compiler.version=195
+compiler.runtime=dynamic
+compiler.cppstd=17
+
+[conf]
+# debug symbols, libraries included (/FS: parallel compilers share one .pdb)
+tools.build:cflags=["/Zi", "/FS"]
+tools.build:cxxflags=["/Zi", "/FS"]
+
+[replace_tool_requires]
+# parg asks for CMake < 4, which has no generator for Visual Studio 2026
+cmake/*: cmake/[>=4.2 <5]

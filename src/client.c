@@ -25,7 +25,7 @@ static uint32_t get_next_lowid(void)
     do {
         old_id = atomic_load(&g_srv.lowid_counter);
         new_id = old_id + 1;
-        if (new_id > MAX_LOWID)
+        if (new_id >= MAX_LOWID)
             new_id = 1;
     } while (!atomic_compare_exchange_strong(&g_srv.lowid_counter, &old_id, new_id));
 
@@ -199,20 +199,24 @@ void client_share_files(struct client *clnt, struct pub_file *files, size_t coun
     size_t i, real_count = 0;
     struct pub_file *f = files;
 
-    if (clnt->file_count > g_srv.cfg->max_files_per_client) {
+    if (clnt->file_count >= g_srv.cfg->max_files_per_client) {
         static const char msg[] = "WARNING: You reached shared files limit";
         send_server_message(clnt->bev, msg, sizeof(msg) - 1);
         return;
     }
 
-    if (atomic_load(&g_srv.file_count) > g_srv.cfg->max_files) {
+    if (atomic_load(&g_srv.file_count) >= g_srv.cfg->max_files) {
         static const char msg[] = "WARNING: Server reached shared files limit";
         send_server_message(clnt->bev, msg, sizeof(msg) - 1);
         return;
     }
 
-    for (i = 0; i < count; ++i) {
+    for (i = 0; i < count; ++i, ++f) {
         struct shared_file_entry *she = NULL;
+
+        if (!f->name_len)
+            continue;
+
         HASH_FIND(hh, clnt->shared_files, f->hash, sizeof(f->hash), she);
         if (!she) {
             she = (struct shared_file_entry *) malloc(sizeof(*she));
@@ -223,13 +227,23 @@ void client_share_files(struct client *clnt, struct pub_file *files, size_t coun
             /* mark as invalid */
             f->name_len = 0;
         }
-
-        f++;
     }
 
     if (db_share_files(files, count, clnt)) {
-        ED2KD_LOGDBG("client %u: published %u files, %u duplicates", clnt->id, count, count - real_count);
+        ED2KD_LOGDBG("client %u: published %zu files, %zu skipped", clnt->id, count, count - real_count);
         clnt->file_count += real_count;
         atomic_fetch_add(&g_srv.file_count, real_count);
+    } else {
+        /* nothing has been stored, let client to offer these files again */
+        for (i = 0, f = files; i < count; ++i, ++f) {
+            struct shared_file_entry *she = NULL;
+            if (!f->name_len)
+                continue;
+            HASH_FIND(hh, clnt->shared_files, f->hash, sizeof(f->hash), she);
+            if (she) {
+                HASH_DEL(clnt->shared_files, she);
+                free(she);
+            }
+        }
     }
 }

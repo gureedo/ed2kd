@@ -1,213 +1,211 @@
 #include "server.h"
-#include <string.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
-#include <libconfig.h>
+#include <string.h>
+#include <ini.h>
 
 #include "log.h"
 #include "ed2k_proto.h"
-#include "version.h"
+#include "config.h"
 #include "util.h"
 
 #define CFG_DEFAULT_PATH "ed2kd.conf"
+#define SERVER_VERSION_MSG "server version " ED2KD_VER_STR " (ed2kd)"
 
-#define CFG_LISTEN_ADDR                 "listen_addr"
-#define CFG_LISTEN_PORT                 "listen_port"
-#define CFG_LISTEN_BACKLOG              "listen_backlog"
-#define CFG_WELCOME_MESSAGE             "welcome_message"
-#define CFG_SERVER_HASH                 "server_hash"
-#define CFG_SERVER_NAME                 "server_name"
-#define CFG_SERVER_DESCR                "server_descr"
-#define CFG_ALLOW_LOWID                 "allow_lowid"
-#define CFG_PORTCHECK_TIMEOUT           "portcheck_timeout"
-#define CFG_STATUS_NOTIFY_INTERVAL      "status_notify_interval"
-#define CFG_MAX_CLIENTS                 "max_clients"
-#define CFG_MAX_FILES                   "max_files"
-#define CFG_MAX_FILES_PER_CLIENT        "max_files_per_client"
-#define CFG_MAX_OFFERS_LIMIT            "max_offers_limit"
-#define CFG_MAX_SEARCHES_LIMIT          "max_searches_limit"
+enum cfg_key {
+    CFG_LISTEN_ADDR,
+    CFG_LISTEN_PORT,
+    CFG_LISTEN_BACKLOG,
+    CFG_WELCOME_MESSAGE,
+    CFG_SERVER_HASH,
+    CFG_SERVER_NAME,
+    CFG_SERVER_DESCR,
+    CFG_ALLOW_LOWID,
+    CFG_PORTCHECK_TIMEOUT,
+    CFG_STATUS_NOTIFY_INTERVAL,
+    CFG_MAX_CLIENTS,
+    CFG_MAX_FILES,
+    CFG_MAX_FILES_PER_CLIENT,
+    CFG_MAX_OFFERS_LIMIT,
+    CFG_MAX_SEARCHES_LIMIT,
+    CFG_KEY_COUNT
+};
 
-int server_load_config(const char *path)
+static const struct {
+    const char *name;
+    bool required;
+} s_keys[CFG_KEY_COUNT] = {
+        [CFG_LISTEN_ADDR] = {"listen_addr", true},
+        [CFG_LISTEN_PORT] = {"listen_port", true},
+        [CFG_LISTEN_BACKLOG] = {"listen_backlog", true},
+        [CFG_WELCOME_MESSAGE] = {"welcome_message", false},
+        [CFG_SERVER_HASH] = {"server_hash", true},
+        [CFG_SERVER_NAME] = {"server_name", false},
+        [CFG_SERVER_DESCR] = {"server_descr", false},
+        [CFG_ALLOW_LOWID] = {"allow_lowid", true},
+        [CFG_PORTCHECK_TIMEOUT] = {"portcheck_timeout", true},
+        [CFG_STATUS_NOTIFY_INTERVAL] = {"status_notify_interval", true},
+        [CFG_MAX_CLIENTS] = {"max_clients", true},
+        [CFG_MAX_FILES] = {"max_files", true},
+        [CFG_MAX_FILES_PER_CLIENT] = {"max_files_per_client", true},
+        [CFG_MAX_OFFERS_LIMIT] = {"max_offers_limit", true},
+        [CFG_MAX_SEARCHES_LIMIT] = {"max_searches_limit", true},
+};
+
+struct cfg_context {
+    struct server_config *cfg;
+    bool seen[CFG_KEY_COUNT];
+};
+
+/* parses non-negative decimal integer, returns true on success */
+static bool parse_int(const char *str, long max, int *val)
 {
-    static const char srv_ver[] = "server version" ED2KD_VER_STR " (ed2kd)";
-    config_t config;
-    int ret = 1;
-    struct server_config *server_cfg = (struct server_config *) malloc(sizeof(*server_cfg));
+    char *end;
+    long res;
 
-    config_init(&config);
-    memset(server_cfg, 0, sizeof(*server_cfg));
+    errno = 0;
+    res = strtol(str, &end, 10);
+    if (end == str || *end || errno || res < 0 || res > max)
+        return false;
+
+    *val = (int) res;
+    return true;
+}
+
+/* inih callback, returns non-zero on success */
+static int config_handler(void *user, const char *section, const char *name, const char *value)
+{
+    struct cfg_context *ctx = (struct cfg_context *) user;
+    struct server_config *cfg = ctx->cfg;
+    int key, val = 0;
+    bool ok = true;
+
+    for (key = 0; key < CFG_KEY_COUNT; ++key) {
+        if (!*section && 0 == strcmp(s_keys[key].name, name))
+            break;
+    }
+
+    switch (key) {
+        case CFG_LISTEN_ADDR:
+            free(cfg->listen_addr);
+            cfg->listen_addr = strdup(value);
+            ok = NULL != cfg->listen_addr;
+            break;
+
+        case CFG_WELCOME_MESSAGE:
+            evutil_snprintf(cfg->welcome_msg, sizeof(cfg->welcome_msg), "%s\n%s", SERVER_VERSION_MSG, value);
+            cfg->welcome_msg_len = strlen(cfg->welcome_msg);
+            break;
+
+        case CFG_SERVER_HASH:
+            ok = ED2K_HASH_SIZE * 2 == strlen(value) && 0 == hex2bin(value, cfg->hash, ED2K_HASH_SIZE);
+            break;
+
+        case CFG_SERVER_NAME:
+            cfg->server_name_len = copy_str(cfg->server_name, sizeof(cfg->server_name), value);
+            break;
+
+        case CFG_SERVER_DESCR:
+            cfg->server_descr_len = copy_str(cfg->server_descr, sizeof(cfg->server_descr), value);
+            break;
+
+        case CFG_LISTEN_PORT:
+            ok = parse_int(value, UINT16_MAX, &val);
+            cfg->listen_port = (uint16_t) val;
+            break;
+
+        case CFG_KEY_COUNT:
+            ED2KD_LOGWRN("config: unknown option '%s' ignored", name);
+            return 1;
+
+        default:
+            ok = parse_int(value, INT_MAX, &val);
+            switch (key) {
+                case CFG_LISTEN_BACKLOG:
+                    cfg->listen_backlog = val;
+                    break;
+                case CFG_ALLOW_LOWID:
+                    cfg->allow_lowid = (val != 0);
+                    break;
+                case CFG_PORTCHECK_TIMEOUT:
+                    msec_to_timeval(val, &cfg->portcheck_timeout_tv);
+                    break;
+                case CFG_STATUS_NOTIFY_INTERVAL:
+                    msec_to_timeval(val, &cfg->status_notify_tv);
+                    break;
+                case CFG_MAX_CLIENTS:
+                    cfg->max_clients = val;
+                    break;
+                case CFG_MAX_FILES:
+                    cfg->max_files = val;
+                    break;
+                case CFG_MAX_FILES_PER_CLIENT:
+                    cfg->max_files_per_client = val;
+                    break;
+                case CFG_MAX_OFFERS_LIMIT:
+                    cfg->max_offers_limit = val;
+                    break;
+                case CFG_MAX_SEARCHES_LIMIT:
+                    cfg->max_searches_limit = val;
+                    break;
+            }
+            break;
+    }
+
+    ctx->seen[key] = true;
+    if (!ok)
+        ED2KD_LOGERR("config: invalid value '%s' for %s", value, name);
+
+    return ok;
+}
+
+bool server_load_config(const char *path)
+{
+    struct cfg_context ctx;
+    struct server_config *cfg;
+    int key, err;
+    bool ret = true;
+
+    memset(&ctx, 0, sizeof(ctx));
+    cfg = ctx.cfg = (struct server_config *) calloc(1, sizeof(*cfg));
+    if (NULL == cfg)
+        return false;
 
     if (NULL == path) {
         path = CFG_DEFAULT_PATH;
     }
 
-    if (config_read_file(&config, path)) {
-        config_setting_t *root;
-        const char *str_val;
-        int int_val;
+    /* default welcome message, extended by welcome_message option */
+    cfg->welcome_msg_len = copy_str(cfg->welcome_msg, sizeof(cfg->welcome_msg), SERVER_VERSION_MSG);
 
-        root = config_root_setting(&config);
-
-        /* listen address */
-        if (config_setting_lookup_string(root, CFG_LISTEN_ADDR, &str_val)) {
-            server_cfg->listen_addr = strdup(str_val);
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_LISTEN_ADDR
-                    " missing");
-            ret = 0;
-        }
-
-        /* listen port */
-        if (config_setting_lookup_int(root, CFG_LISTEN_PORT, &int_val)) {
-            server_cfg->listen_port = (uint16_t) int_val;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_LISTEN_PORT
-                    " missing");
-            ret = 0;
-        }
-
-        /* listen backlog */
-        if (config_setting_lookup_int(root, CFG_LISTEN_BACKLOG, &int_val)) {
-            server_cfg->listen_backlog = int_val;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_LISTEN_BACKLOG
-                    " missing");
-            ret = 0;
-        }
-
-        /* (optional) welcome message + predefined server version */
-        if (config_setting_lookup_string(root, CFG_WELCOME_MESSAGE, &str_val)) {
-            server_cfg->welcome_msg_len = sizeof(srv_ver) + strlen(str_val) + 1;
-            evutil_snprintf(server_cfg->welcome_msg, sizeof(server_cfg->welcome_msg), "%s\n%s", srv_ver, str_val);
-        } else {
-            server_cfg->welcome_msg_len = sizeof(srv_ver) - sizeof(char);
-            strcpy(server_cfg->welcome_msg, srv_ver);
-        }
-
-        /* server hash */
-        if (config_setting_lookup_string(root, CFG_SERVER_HASH, &str_val)) {
-            hex2bin(str_val, server_cfg->hash, ED2K_HASH_SIZE);
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_SERVER_HASH
-                    " missing");
-            ret = 0;
-        }
-
-        /* server name (optional) */
-        if (config_setting_lookup_string(root, CFG_SERVER_NAME, &str_val)) {
-            size_t len = strlen(str_val) - 1;
-            server_cfg->server_name_len = MAX_SERVER_NAME_LEN > len ? len : MAX_SERVER_NAME_LEN;
-            strncpy(server_cfg->server_name, str_val, server_cfg->server_name_len + 1);
-        }
-
-        /* server description (optional) */
-        if (config_setting_lookup_string(root, CFG_SERVER_DESCR, &str_val)) {
-            size_t len = strlen(str_val) - 1;
-            server_cfg->server_descr_len = MAX_SERVER_DESCR_LEN > len ? len : MAX_SERVER_DESCR_LEN;
-            strncpy(server_cfg->server_descr, str_val, server_cfg->server_descr_len + 1);
-        }
-
-        /* allow lowid */
-        if (config_setting_lookup_int(root, CFG_ALLOW_LOWID, &int_val)) {
-            server_cfg->allow_lowid = (int_val != 0);
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_ALLOW_LOWID
-                    " missing");
-            ret = 0;
-        }
-
-        /* port check timeout */
-        if (config_setting_lookup_int(root, CFG_PORTCHECK_TIMEOUT, &int_val)) {
-            server_cfg->portcheck_timeout_tv.tv_sec = int_val / 1000;
-            server_cfg->portcheck_timeout_tv.tv_usec = (int_val % 1000) * 1000;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_PORTCHECK_TIMEOUT
-                    " missing");
-            ret = 0;
-        }
-
-        /* status notify interval */
-        if (config_setting_lookup_int(root, CFG_STATUS_NOTIFY_INTERVAL, &int_val)) {
-            server_cfg->status_notify_tv.tv_sec = int_val / 1000;
-            server_cfg->status_notify_tv.tv_usec = (int_val % 1000) * 1000;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_STATUS_NOTIFY_INTERVAL
-                    " missing");
-            ret = 0;
-        }
-
-        /* max clients */
-        if (config_setting_lookup_int(root, CFG_MAX_CLIENTS, &int_val)) {
-            server_cfg->max_clients = int_val;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_MAX_CLIENTS
-                    " missing");
-            ret = 0;
-        }
-
-        /* max files */
-        if (config_setting_lookup_int(root, CFG_MAX_FILES, &int_val)) {
-            server_cfg->max_files = int_val;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_MAX_FILES
-                    " missing");
-            ret = 0;
-        }
-
-        /* max files per client */
-        if (config_setting_lookup_int(root, CFG_MAX_FILES_PER_CLIENT, &int_val)) {
-            server_cfg->max_files_per_client = int_val;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_MAX_FILES_PER_CLIENT
-                    " missing");
-            ret = 0;
-        }
-
-        /* max offers limit */
-        if (config_setting_lookup_int(root, CFG_MAX_OFFERS_LIMIT, &int_val)) {
-            server_cfg->max_offers_limit = int_val;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_MAX_OFFERS_LIMIT
-                    " missing");
-            ret = 0;
-        }
-
-        /* max searches limit */
-        if (config_setting_lookup_int(root, CFG_MAX_SEARCHES_LIMIT, &int_val)) {
-            server_cfg->max_searches_limit = int_val;
-        } else {
-            ED2KD_LOGERR("config: "
-                    CFG_MAX_SEARCHES_LIMIT
-                    " missing");
-            ret = 0;
-        }
+    err = ini_parse(path, config_handler, &ctx);
+    if (err < 0) {
+        ED2KD_LOGERR("config: failed to read %s", path);
+        ret = false;
+    } else if (err > 0) {
+        ED2KD_LOGERR("config: failed to parse %s (error at line %d)", path, err);
+        ret = false;
     } else {
-        ED2KD_LOGWRN("config: failed to parse %s(error:%s at %d line)", path,
-                config_error_text(&config), config_error_line(&config));
-        ret = 0;
+        for (key = 0; key < CFG_KEY_COUNT; ++key) {
+            if (s_keys[key].required && !ctx.seen[key]) {
+                ED2KD_LOGERR("config: %s missing", s_keys[key].name);
+                ret = false;
+            }
+        }
     }
-
-    config_destroy(&config);
 
     if (!ret) {
-        free(server_cfg);
-    } else {
-        server_cfg->srv_tcp_flags = SRV_TCPFLG_COMPRESSION | SRV_TCPFLG_TYPETAGINTEGER | SRV_TCPFLG_LARGEFILES;
-        evutil_inet_pton(AF_INET, server_cfg->listen_addr, &server_cfg->listen_addr_inaddr);
-        g_srv.cfg = server_cfg;
+        free(cfg->listen_addr);
+        free(cfg);
+        return false;
     }
 
-    return ret;
+    cfg->srv_tcp_flags = SRV_TCPFLG_COMPRESSION | SRV_TCPFLG_TYPETAGINTEGER | SRV_TCPFLG_LARGEFILES;
+    evutil_inet_pton(AF_INET, cfg->listen_addr, &cfg->listen_addr_inaddr);
+    g_srv.cfg = cfg;
+
+    return true;
 }
 
 void server_free_config(void)

@@ -1,10 +1,9 @@
-#ifndef ED2KD_CLIENT_H
-#define ED2KD_CLIENT_H
+#pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
-#include <pthread.h>
-#include "uthash/uthash.h"
-#include "atomic.h"
+#include <uthash.h>
+#include <stdatomic.h>
 #include "util.h"
 
 struct search_node;
@@ -38,9 +37,9 @@ struct client {
     /* shared files counter */
     uint32_t file_count;
     /* remote port check status flag */
-    unsigned portcheck_finished:1;
+    bool portcheck_finished:1;
     /* lowid flag */
-    unsigned lowid:1;
+    bool lowid:1;
     /* set of already shared files hashes */
     struct shared_file_entry *shared_files;
 
@@ -54,11 +53,11 @@ struct client {
     struct event *evtimer_status_notify;
 
     /* lock flag */
-    atomic_uint32_t locked;
+    _Atomic(uint32_t) locked;
     /* references counter */
-    atomic_uint32_t ref_cnt;
+    _Atomic(uint32_t) ref_cnt;
     /* marked for remove flag */
-    atomic_uint32_t deleted;
+    _Atomic(uint32_t) deleted;
 
     /* offer limit */
     struct token_bucket limit_offer;
@@ -83,14 +82,14 @@ struct client *client_new(void);
 
 void client_delete(struct client *clnt);
 
-static __inline void client_addref(struct client *clnt)
+static inline void client_addref(struct client *clnt)
 {
     atomic_fetch_add(&clnt->ref_cnt, 1);
 }
 
-static __inline void client_decref(struct client *clnt)
+static inline void client_decref(struct client *clnt)
 {
-    if (!atomic_fetch_sub(&clnt->ref_cnt, 1) - 1 && atomic_load(&clnt->deleted))
+    if (1 == atomic_fetch_sub(&clnt->ref_cnt, 1) && atomic_load(&clnt->deleted))
         client_delete(clnt);
 }
 
@@ -103,5 +102,3 @@ void client_search_files(struct client *clnt, struct search_node *search_tree);
 void client_get_sources(struct client *clnt, const unsigned char *hash);
 
 void client_share_files(struct client *clnt, struct pub_file *files, size_t count);
-
-#endif // ED2KD_CLIENT_H

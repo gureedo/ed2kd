@@ -23,7 +23,6 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd, struc
     assert(AF_INET == sa->sa_family);
     sa_in = (struct sockaddr_in *) sa;
 
-    // todo: limit total client count
     // todo: limit connections from same ip
     // todo: block banned ips
 
@@ -56,7 +55,7 @@ static void accept_error_cb(struct evconnlistener *listener, void *ctx)
     server_stop();
 }
 
-int server_listen(void)
+bool server_listen(void)
 {
     int ret;
     struct sockaddr_in bind_sa;
@@ -67,18 +66,18 @@ int server_listen(void)
     ret = evutil_parse_sockaddr_port(g_srv.cfg->listen_addr, (struct sockaddr *) &bind_sa, &bind_sa_len);
     if (ret < 0) {
         ED2KD_LOGERR("failed to parse listen addr '%s'", g_srv.cfg->listen_addr);
-        return 0;
+        return false;
     }
     bind_sa.sin_port = htons(g_srv.cfg->listen_port);
     bind_sa.sin_family = AF_INET;
 
     g_srv.tcp_listener = evconnlistener_new_bind(g_srv.evbase_main,
-            accept_cb, NULL, LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE,
+            accept_cb, NULL, LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE | LEV_OPT_THREADSAFE,
             g_srv.cfg->listen_backlog, (struct sockaddr *) &bind_sa, sizeof(bind_sa));
     if (NULL == g_srv.tcp_listener) {
         int err = EVUTIL_SOCKET_ERROR();
         ED2KD_LOGERR("failed to start listen on %s:%u, last error: %s", g_srv.cfg->listen_addr, g_srv.cfg->listen_port, evutil_socket_error_to_string(err));
-        return 0;
+        return false;
     }
 
     evconnlistener_set_error_cb(g_srv.tcp_listener, accept_error_cb);
@@ -89,6 +88,6 @@ int server_listen(void)
     if (ret < 0)
         ED2KD_LOGERR("main loop finished with error");
 
-    return 1;
+    return true;
 }
 

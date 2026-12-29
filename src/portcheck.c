@@ -19,7 +19,7 @@ static void send_hello(struct client *clnt)
     struct packet_hello data;
     evutil_socket_t fd;
     struct sockaddr_in sa;
-    socklen_t sa_len;
+    ev_socklen_t sa_len;
 
     // get local ip addr
     fd = bufferevent_getfd(clnt->bev_pc);
@@ -46,18 +46,18 @@ static void send_hello(struct client *clnt)
     bufferevent_write(clnt->bev_pc, &data, sizeof data);
 }
 
-static int process_hello_answer(struct packet_buffer *pb, struct client *clnt)
+static bool process_hello_answer(struct packet_buffer *pb, struct client *clnt)
 {
     PB_CHECK(PB_LEFT(pb) > ED2K_HASH_SIZE);
     PB_CHECK(memcmp(clnt->hash, pb->ptr, ED2K_HASH_SIZE) == 0);
 
-    return 1;
+    return true;
 
     malformed:
-    return 0;
+    return false;
 }
 
-static int process_packet(struct packet_buffer *pb, uint8_t opcode, struct client *clnt)
+static bool process_packet(struct packet_buffer *pb, uint8_t opcode, struct client *clnt)
 {
     switch (opcode) {
         case OP_HELLOANSWER:
@@ -66,11 +66,11 @@ static int process_packet(struct packet_buffer *pb, uint8_t opcode, struct clien
             break;
     }
 
-    return 1;
+    return true;
 
     malformed:
     ED2KD_LOGDBG("malformed portcheck packet (opcode:%u)", opcode);
-    return 0;
+    return false;
 }
 
 void portcheck_read(struct client *clnt)
@@ -98,6 +98,12 @@ void portcheck_read(struct client *clnt)
             return;
         }
 
+        /* opcode is mandatory, do not let client to fill up the memory */
+        if (!header->length || header->length > MAX_PACKET_SIZE) {
+            client_portcheck_finish(clnt, PORTCHECK_FAILED);
+            return;
+        }
+
         /* wait for full length packet */
         packet_len = header->length + sizeof(*header);
         if (packet_len > src_len)
@@ -108,10 +114,10 @@ void portcheck_read(struct client *clnt)
         data += sizeof(struct packet_header);
 
         if (PROTO_PACKED == header->proto) {
-            unsigned long unpacked_len = MAX_UNCOMPRESSED_PACKET_SIZE;
+            size_t unpacked_len = MAX_PACKET_SIZE;
             unsigned char *unpacked = (unsigned char *) malloc(unpacked_len);
 
-            ret = uncompress(unpacked, &unpacked_len, data + 1, header->length - 1);
+            ret = uncompress_z(unpacked, &unpacked_len, data + 1, header->length - 1);
             if (Z_OK == ret) {
                 PB_INIT(&pb, unpacked, unpacked_len);
                 ret = process_packet(&pb, *data, clnt);

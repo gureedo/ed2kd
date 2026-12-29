@@ -1,0 +1,18 @@
+[settings]
+arch={{ detect_api.detect_arch() }}
+
+[options]
+inih/*:with_inireader=False
+libevent/*:with_openssl=False
+sqlite3/*:threadsafe=1
+sqlite3/*:enable_fts5=True
+sqlite3/*:omit_load_extension=True
+sqlite3/*:build_executable=False
+
+[conf]
+# do not reuse libraries built with other flags
+tools.info.package_id:confs=["tools.build:cflags", "tools.build:cxxflags"]
+
+[buildenv]
+# libevent still declares compatibility with CMake < 3.5, which CMake 4 rejects
+CMAKE_POLICY_VERSION_MINIMUM=3.5

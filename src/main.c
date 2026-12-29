@@ -1,14 +1,14 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
 #include <signal.h>
-#include <getopt.h>
-#include <omp.h>
 
+#include <parg.h>
 #include <event2/event.h>
 #include <event2/thread.h>
 #include <event2/listener.h>
 
-#include "version.h"
+#include "config.h"
 #include "util.h"
 #include "log.h"
 #include "ed2k_proto.h"
@@ -19,11 +19,11 @@ struct server_instance g_srv;
 
 // command line options
 static const char *optString = "vhg";
-static const struct option longOpts[] = {
-        {"version", no_argument, NULL, 'v'},
-        {"help", no_argument, NULL, 'h'},
-        {"genhash", no_argument, NULL, 'g'},
-        {NULL, no_argument, NULL, 0}
+static const struct parg_option longOpts[] = {
+        {"version", PARG_NOARG, NULL, 'v'},
+        {"help", PARG_NOARG, NULL, 'h'},
+        {"genhash", PARG_NOARG, NULL, 'g'},
+        {NULL, PARG_NOARG, NULL, 0}
 };
 
 static void display_version(void)
@@ -70,9 +70,20 @@ static void display_libevent_info(void)
 int main(int argc, char *argv[])
 {
     size_t i;
-    int ret, opt, longIndex = 0;
+    int ret, opt, exit_code = EXIT_SUCCESS;
     struct event *evsig_int;
-    pthread_t tcp_thread, *job_threads;
+    struct parg_state ps;
+    thrd_t tcp_thread, *job_threads;
+
+#ifdef _WIN32
+    {
+        WSADATA wsa_data;
+        if (0 != WSAStartup(MAKEWORD(2, 2), &wsa_data)) {
+            ED2KD_LOGERR("WSAStartup failed");
+            return EXIT_FAILURE;
+        }
+    }
+#endif
 
     if (evutil_secure_rng_init() < 0) {
         ED2KD_LOGERR("failed to seed random number generator");
@@ -80,7 +91,8 @@ int main(int argc, char *argv[])
     }
 
     /* parse command line arguments */
-    opt = getopt_long(argc, argv, optString, longOpts, &longIndex);
+    parg_init(&ps);
+    opt = parg_getopt_long(&ps, argc, argv, optString, longOpts, NULL);
     while (opt != -1) {
         switch (opt) {
             case 'v':
@@ -100,10 +112,14 @@ int main(int argc, char *argv[])
                 display_usage();
                 return EXIT_SUCCESS;
 
+            case 1: // ignore non-option arguments
+                break;
+
             default:
+                fprintf(stderr, "%s: unknown option or missing argument: %s\n", argv[0], argv[ps.optind - 1]);
                 return EXIT_FAILURE;
         }
-        opt = getopt_long(argc, argv, optString, longOpts, &longIndex);
+        opt = parg_getopt_long(&ps, argc, argv, optString, longOpts, NULL);
     }
 
     if (!server_load_config(NULL)) {
@@ -113,7 +129,11 @@ int main(int argc, char *argv[])
 
     display_libevent_info();
 
+#ifdef _WIN32
+    ret = evthread_use_windows_threads();
+#else
     ret = evthread_use_pthreads();
+#endif
     if (ret < 0) {
         ED2KD_LOGERR("failed to init libevent threading model");
         return EXIT_FAILURE;
@@ -142,55 +162,53 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    g_srv.thread_count = omp_get_num_procs() + 1;
+    g_srv.thread_count = get_cpu_count() + 1;
 
-    pthread_cond_init(&g_srv.job_cond, NULL);
-    pthread_mutex_init(&g_srv.job_mutex, NULL);
-    TAILQ_INIT(&g_srv.jqueue);
+    cnd_init(&g_srv.job_cond);
+    mtx_init(&g_srv.job_mutex, mtx_plain);
+    g_srv.jqueue = NULL;
 
-    job_threads = (pthread_t *) malloc(g_srv.thread_count * sizeof(*job_threads));
+    job_threads = (thrd_t *) malloc(g_srv.thread_count * sizeof(*job_threads));
 
     // start tcp worker threads
     for (i = 0; i < g_srv.thread_count; ++i) {
-        pthread_create(&job_threads[i], NULL, server_job_worker, NULL);
+        thrd_create(&job_threads[i], server_job_worker, NULL);
     }
 
     // start tcp dispatch thread
-    pthread_create(&tcp_thread, NULL, server_base_worker, g_srv.evbase_tcp);
+    thrd_create(&tcp_thread, server_base_worker, g_srv.evbase_tcp);
 
     // start tcp listen loop
     if (!server_listen()) {
         ED2KD_LOGERR("failed to start server listener");
+        exit_code = EXIT_FAILURE;
         server_stop();
     }
 
-    pthread_join(tcp_thread, NULL);
-
-    while (EBUSY == pthread_cond_destroy(&g_srv.job_cond)) {
-        pthread_cond_broadcast(&g_srv.job_cond);
-        //pthread_yield();
-    }
-
-    pthread_mutex_destroy(&g_srv.job_mutex);
+    thrd_join(tcp_thread, NULL);
 
     for (i = 0; i < g_srv.thread_count; ++i) {
-        pthread_join(job_threads[i], NULL);
+        thrd_join(job_threads[i], NULL);
     }
 
     free(job_threads);
 
+    cnd_destroy(&g_srv.job_cond);
+    mtx_destroy(&g_srv.job_mutex);
+
     // todo: free job queue items
 
-    evconnlistener_free(g_srv.tcp_listener);
+    if (g_srv.tcp_listener)
+        evconnlistener_free(g_srv.tcp_listener);
     event_free(evsig_int);
     event_base_free(g_srv.evbase_tcp);
     event_base_free(g_srv.evbase_main);
 
-    if (db_destroy() < 0) {
+    if (!db_destroy()) {
         ED2KD_LOGERR("failed to destroy database");
     }
 
     server_free_config();
 
-    return EXIT_SUCCESS;
+    return exit_code;
 }

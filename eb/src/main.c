@@ -1,11 +1,12 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <signal.h>
-#include <getopt.h>
 #include <time.h>
 #include <assert.h>
 
+#include <parg.h>
 #include <zlib.h>
 #include <event2/util.h>
 #include <event2/event.h>
@@ -19,7 +20,7 @@
 #define _CSTR(x) #x
 #define CSTR(x) _CSTR(x)
 
-#define MAX_UNCOMPRESSED_PACKET_SIZE 300*1024
+#define MAX_PACKET_SIZE (300*1024)
 #define DEFAULT_SPAWN_PAUSE 100 // msecs
 #define DEFAULT_ACTION_PAUSE 500 // msecs
 
@@ -74,6 +75,8 @@ struct ebinstance {
     int actions[ACTION_COUNT];
 };
 
+#pragma pack(push, 1)
+
 struct packet_login {
     struct packet_header hdr;
     uint8_t opcode;
@@ -98,13 +101,13 @@ struct packet_login {
         struct tag_header hdr;
         uint32_t val;
     } tag_tcp_flags;
-} __attribute__((__packed__));
+};
 
 struct packet_offer_files {
     struct packet_header hdr;
     uint8_t opcode;
     uint32_t file_count;
-} __attribute__((__packed__));
+};
 
 struct pub_file {
     unsigned char hash[ED2K_HASH_SIZE];
@@ -128,24 +131,26 @@ struct pub_file {
         struct tag_header hdr;
         uint32_t val;
     } tag_type;
-} __attribute__((__packed__));
+};
+
+#pragma pack(pop)
 
 struct ebinstance g_eb;
 
 // command line options
 static const char *optString = "vhs:c:w:r:p:OQS";
-static const struct option longOpts[] = {
-        {"version", no_argument, NULL, 'v'},
-        {"help", no_argument, NULL, 'h'},
-        {"server", required_argument, NULL, 's'},
-        {"concurrency", required_argument, NULL, 'c'},
-        {"spawn-pause", required_argument, NULL, 'w'},
-        {"repeat", required_argument, NULL, 'r'},
-        {"action-pause", required_argument, NULL, 'p'},
-        {"offer", no_argument, NULL, 'O'},
-        {"query", no_argument, NULL, 'Q'},
-        {"source", no_argument, NULL, 'S'},
-        {NULL, no_argument, NULL, 0}
+static const struct parg_option longOpts[] = {
+        {"version", PARG_NOARG, NULL, 'v'},
+        {"help", PARG_NOARG, NULL, 'h'},
+        {"server", PARG_REQARG, NULL, 's'},
+        {"concurrency", PARG_REQARG, NULL, 'c'},
+        {"spawn-pause", PARG_REQARG, NULL, 'w'},
+        {"repeat", PARG_REQARG, NULL, 'r'},
+        {"action-pause", PARG_REQARG, NULL, 'p'},
+        {"offer", PARG_NOARG, NULL, 'O'},
+        {"query", PARG_NOARG, NULL, 'Q'},
+        {"source", PARG_NOARG, NULL, 'S'},
+        {NULL, PARG_NOARG, NULL, 0}
 };
 
 void get_rnd_str(unsigned char *str, size_t len)
@@ -232,8 +237,8 @@ void send_offer_files(struct ebclient *clnt)
     evbuffer_add(buf, &data, sizeof(data));
 
     // complete source
-    pf.id = 0xfdfdfdfdu;
-    pf.port = 0xfdfdu;
+    pf.id = 0xfbfbfbfbu;
+    pf.port = 0xfbfbu;
 
     pf.tag_count = 4;
 
@@ -387,10 +392,10 @@ void read_cb(struct bufferevent *bev, void *ctx)
         data += sizeof(*ph);
 
         if (PROTO_PACKED == ph->proto) {
-            unsigned long unpacked_len = MAX_UNCOMPRESSED_PACKET_SIZE;
+            size_t unpacked_len = MAX_PACKET_SIZE;
             unsigned char *unpacked = (unsigned char *) malloc(unpacked_len);
 
-            ret = uncompress(unpacked, &unpacked_len, data + 1, ph->length - 1);
+            ret = uncompress_z(unpacked, &unpacked_len, data + 1, ph->length - 1);
             if (Z_OK == ret) {
                 PB_INIT(&pb, unpacked, unpacked_len);
                 ret = process_packet(&pb, *data, clnt);
@@ -502,14 +507,16 @@ void display_usage()
 
 int main(int argc, char *argv[])
 {
-    int ret, opt, longIndex = 0;
+    int ret, opt;
     struct event *ev_sigint;
+    struct parg_state ps;
     unsigned offer_flag = 0, query_flag = 0, source_flag = 0;
     struct timeval tv_action = {0, 0}, tv_spawn = {0, 0};
-    char *server_addr = NULL;
+    const char *server_addr = NULL;
 
     // parse command line arguments
-    opt = getopt_long(argc, argv, optString, longOpts, &longIndex);
+    parg_init(&ps);
+    opt = parg_getopt_long(&ps, argc, argv, optString, longOpts, NULL);
     while (opt != -1) {
         switch (opt) {
             case 'v':
@@ -521,29 +528,29 @@ int main(int argc, char *argv[])
                 return EXIT_SUCCESS;
 
             case 's':
-                server_addr = optarg;
+                server_addr = ps.optarg;
                 break;
 
             case 'p': {
-                int val = atoi(optarg);
+                int val = atoi(ps.optarg);
                 tv_action.tv_sec = val / 1000;
                 tv_action.tv_usec = (val % 1000) * 1000;
                 break;
             }
 
             case 'c':
-                g_eb.client_cnt = atoi(optarg);
+                g_eb.client_cnt = atoi(ps.optarg);
                 break;
 
             case 'w': {
-                int val = atoi(optarg);
+                int val = atoi(ps.optarg);
                 tv_spawn.tv_sec = val / 1000;
                 tv_spawn.tv_usec = (val % 1000) * 1000;
                 break;
             }
 
             case 'r':
-                g_eb.repeat_cnt = atoi(optarg);
+                g_eb.repeat_cnt = atoi(ps.optarg);
                 break;
 
             case 'O':
@@ -558,11 +565,15 @@ int main(int argc, char *argv[])
                 source_flag = 1;
                 break;
 
+            case 1: // ignore non-option arguments
+                break;
+
             default:
+                fprintf(stderr, "%s: unknown option or missing argument: %s\n", argv[0], argv[ps.optind - 1]);
                 display_usage();
                 return EXIT_FAILURE;
         }
-        opt = getopt_long(argc, argv, optString, longOpts, &longIndex);
+        opt = parg_getopt_long(&ps, argc, argv, optString, longOpts, NULL);
     }
 
     ret = 0;
@@ -583,7 +594,7 @@ int main(int argc, char *argv[])
         g_eb.actions[g_eb.action_cnt++] = ACTION_QUERY;
     }
     if (source_flag) {
-        g_eb.actions[g_eb.action_cnt] = ACTION_SOURCE;
+        g_eb.actions[g_eb.action_cnt++] = ACTION_SOURCE;
     }
 
     if (!g_eb.action_cnt) {
@@ -606,7 +617,7 @@ int main(int argc, char *argv[])
     }
     srand((unsigned int) time(NULL));
 
-#ifdef WIN32
+#ifdef _WIN32
     {
         WSADATA WSAData;
         if ( 0 != WSAStartup(0x0201, &WSAData) ) {

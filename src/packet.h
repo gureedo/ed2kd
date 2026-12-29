@@ -1,5 +1,4 @@
-#ifndef ED2KD_PACKET_H
-#define ED2KD_PACKET_H
+#pragma once
 
 #include <stddef.h>
 #include <stdint.h>
@@ -67,29 +66,37 @@ struct packet_buffer {
 #define PB_LEFT(pb) \
         ((pb)->end - (pb)->ptr)
 
+#define PB_HAS(pb, len) \
+        ((size_t)PB_LEFT(pb) >= (size_t)(len))
+
 #define PB_SEEK(pb, off)               \
-        (pb)->ptr += off;                  \
-        PB_CHECK( (pb)->ptr <= (pb)->end )
+        PB_CHECK( PB_HAS((pb), (off)) );   \
+        (pb)->ptr += (off)
 
 #define PB_MEMCPY(pb, dst, len)      \
+        PB_CHECK( PB_HAS((pb), (len)) ); \
         memcpy((dst), (pb)->ptr, (len)); \
-        PB_SEEK((pb), (len))
+        (pb)->ptr += (len)
 
 #define PB_READ_UINT8(pb, val)     \
+        PB_CHECK( PB_HAS((pb), sizeof(uint8_t)) ); \
         (val) = *(uint8_t*)(pb)->ptr;  \
-        PB_SEEK((pb), sizeof(uint8_t))
+        (pb)->ptr += sizeof(uint8_t)
 
 #define PB_READ_UINT16(pb, val)     \
+        PB_CHECK( PB_HAS((pb), sizeof(uint16_t)) ); \
         (val) = *(uint16_t*)(pb)->ptr;  \
-        PB_SEEK((pb), sizeof(uint16_t))
+        (pb)->ptr += sizeof(uint16_t)
 
 #define PB_READ_UINT32(pb, val)     \
+        PB_CHECK( PB_HAS((pb), sizeof(uint32_t)) ); \
         (val) = *(uint32_t*)(pb)->ptr;  \
-        PB_SEEK((pb), sizeof(uint32_t))
+        (pb)->ptr += sizeof(uint32_t)
 
 #define PB_READ_UINT64(pb, val)     \
+        PB_CHECK( PB_HAS((pb), sizeof(uint64_t)) ); \
         (val) = *(uint64_t*)(pb)->ptr;  \
-        PB_SEEK((pb), sizeof(uint64_t))
+        (pb)->ptr += sizeof(uint64_t)
 
 #define PB_PTR_UINT8(pb)        *(uint8_t*)(pb)->ptr
 #define PB_PTR_UINT16(pb)       *(uint16_t*)(pb)->ptr
@@ -100,9 +107,10 @@ struct packet_buffer {
 {    \
         uint16_t _pb_len;    \
         PB_READ_UINT16((pb), _pb_len);    \
+        PB_CHECK( PB_HAS((pb), _pb_len) );    \
         (max_len) = _pb_len > (max_len) ? (max_len) : _pb_len;    \
-        memcpy((dst), pb->ptr, (max_len));    \
-        PB_SEEK(pb, _pb_len);    \
+        memcpy((dst), (pb)->ptr, (max_len));    \
+        PB_SEEK((pb), _pb_len);    \
 }
 
 #define PB_SKIP_TAGHDR_INT(pb) \
@@ -110,5 +118,3 @@ struct packet_buffer {
 
 #define PB_SKIP_TAGHDR(pb, hdr) \
         PB_SEEK((pb), sizeof(uint8_t)+sizeof(uint16_t)+(hdr)->name_len)
-
-#endif // ED2KD_PACKET_H

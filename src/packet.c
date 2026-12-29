@@ -2,14 +2,13 @@
 
 #include <math.h>       /* floor */
 #include <string.h>     /* memcpy */
-#include <malloc.h>     /* alloca */
-#include <alloca.h>     /* alloca */
 
 #include <event2/buffer.h>
 #include <event2/bufferevent.h>
 
 #include "ed2k_proto.h"
 #include "server.h"
+#include "util.h"
 
 void send_id_change(struct bufferevent *bev, uint32_t id)
 {
@@ -50,64 +49,60 @@ void send_server_status(struct bufferevent *bev)
     bufferevent_write(bev, &data, sizeof(data));
 }
 
+static void add_tag_header(struct evbuffer *buf, uint8_t type, const char *name, uint16_t name_len)
+{
+    evbuffer_add(buf, &type, sizeof(type));
+    evbuffer_add(buf, &name_len, sizeof(name_len));
+    evbuffer_add(buf, name, name_len);
+}
+
+static void add_string(struct evbuffer *buf, const char *str, uint16_t len)
+{
+    evbuffer_add(buf, &len, sizeof(len));
+    evbuffer_add(buf, str, len);
+}
+
+/* tags with integer names */
+
+static void add_string_tag(struct evbuffer *buf, enum tag_name name, const char *str, uint16_t len)
+{
+    const char name_char = (char) name;
+    add_tag_header(buf, TT_STRING, &name_char, 1);
+    add_string(buf, str, len);
+}
+
+static void add_int_tag(struct evbuffer *buf, enum tag_type type, enum tag_name name, const void *val, size_t size)
+{
+    const char name_char = (char) name;
+    add_tag_header(buf, type, &name_char, 1);
+    evbuffer_add(buf, val, size);
+}
+
 void send_server_ident(struct bufferevent *bev)
 {
+    const struct server_config *cfg = g_srv.cfg;
     struct packet_server_ident data;
+    struct packet_header *ph;
+    struct evbuffer *buf = evbuffer_new();
 
     data.hdr.proto = PROTO_EDONKEY;
-    data.hdr.length = sizeof(data) - sizeof(data.hdr);
-    data.opcode = OP_SERVERSTATUS;
-    memcpy(data.hash, g_srv.cfg->hash, sizeof(data.hash));
-    data.ip = g_srv.cfg->listen_addr_inaddr;
-    data.port = g_srv.cfg->listen_port;
-    data.tag_count = (g_srv.cfg->server_name_len > 0) + (g_srv.cfg->server_descr_len > 0);
+    data.opcode = OP_SERVERIDENT;
+    memcpy(data.hash, cfg->hash, sizeof(data.hash));
+    data.ip = cfg->listen_addr_inaddr;
+    data.port = cfg->listen_port;
+    data.tag_count = (cfg->server_name_len > 0) + (cfg->server_descr_len > 0);
+    evbuffer_add(buf, &data, sizeof(data));
 
-    if (data.tag_count > 0) {
-        struct evbuffer *buf = evbuffer_new();
-        evbuffer_add(buf, &data, sizeof(data));
+    if (cfg->server_name_len > 0)
+        add_string_tag(buf, TN_SERVERNAME, cfg->server_name, (uint16_t) cfg->server_name_len);
+    if (cfg->server_descr_len > 0)
+        add_string_tag(buf, TN_DESCRIPTION, cfg->server_descr, (uint16_t) cfg->server_descr_len);
 
-        if (g_srv.cfg->server_name_len > 0) {
-            struct tag_header th;
-            struct tag_strval *tv;
-            size_t data_len = sizeof(*tv) + g_srv.cfg->server_name_len - 1;
-            tv = (struct tag_strval *) alloca(data_len);
+    ph = (struct packet_header *) evbuffer_pullup(buf, sizeof(*ph));
+    ph->length = (uint32_t) (evbuffer_get_length(buf) - sizeof(*ph));
 
-            th.type = TT_STRING;
-            th.name_len = 1;
-            *th.name = TN_SERVERNAME;
-            tv->len = g_srv.cfg->server_name_len;
-            memcpy(tv->str, g_srv.cfg->server_name, g_srv.cfg->server_name_len);
-
-            evbuffer_add(buf, &th, sizeof(th));
-            evbuffer_add(buf, tv, data_len);
-        }
-
-        if (g_srv.cfg->server_descr_len > 0) {
-            struct tag_header th;
-            struct tag_strval *tv;
-            size_t data_len = sizeof(*tv) + g_srv.cfg->server_descr_len - 1;
-            tv = (struct tag_strval *) alloca(data_len);
-
-            th.type = TT_STRING;
-            th.name_len = 1;
-            *th.name = TN_DESCRIPTION;
-            tv->len = g_srv.cfg->server_descr_len;
-            memcpy(tv->str, g_srv.cfg->server_descr, g_srv.cfg->server_descr_len);
-
-            evbuffer_add(buf, &th, sizeof(th));
-            evbuffer_add(buf, tv, data_len);
-        }
-
-        {
-            struct packet_header *ph = (struct packet_header *) evbuffer_pullup(buf, sizeof(*ph));
-            ph->length = evbuffer_get_length(buf) - sizeof(*ph);
-        }
-
-        bufferevent_write_buffer(bev, buf);
-        evbuffer_free(buf);
-    } else {
-        bufferevent_write(bev, &data, sizeof(data));
-    }
+    bufferevent_write_buffer(bev, buf);
+    evbuffer_free(buf);
 }
 
 void send_server_list(struct bufferevent *bev)
@@ -163,140 +158,37 @@ void write_search_file(struct evbuffer *buf, const struct search_file *file)
     memcpy(sfe.hash, file->hash, sizeof sfe.hash);
     sfe.id = file->client_id;
     sfe.port = file->client_port;
-    sfe.tag_count = 1 + 1 + /*(0!=file->type)+*/ (file->ext_len > 0) + 1 + 1 + (file->rated_count > 0) + (file->media_length > 0) + (file->media_length > 0) + (file->media_codec_len > 0);
+    sfe.tag_count = 1 + 1 + /*(0!=file->type)+*/ (file->ext_len > 0) + 1 + 1 + (file->rated_count > 0) + (file->media_length > 0) + (file->media_bitrate > 0) + (file->media_codec_len > 0);
     evbuffer_add(buf, &sfe, sizeof sfe);
 
-    {
-        struct tag_header th;
-        struct tag_strval *tv;
-        size_t data_len = sizeof *tv + file->name_len - 1;
-        tv = (struct tag_strval *) alloca(data_len);
-
-        th.type = TT_STRING;
-        th.name_len = 1;
-        *th.name = TN_FILENAME;
-        tv->len = file->name_len;
-        memcpy(tv->str, file->name, file->name_len);
-
-        evbuffer_add(buf, &th, sizeof th);
-        evbuffer_add(buf, tv, data_len);
-    }
-
-    {
-        struct tag_header th;
-        th.type = TT_UINT64;
-        th.name_len = 1;
-        *th.name = TN_FILESIZE;
-
-        evbuffer_add(buf, &th, sizeof th);
-        evbuffer_add(buf, &file->size, sizeof file->size);
-    }
-
-    /*if ( files[i].type ) {
-    struct tag_header th;
-    th.type = TT_STRING;
-    th.name_len = 1;
-    *th.name = TN_FILETYPE;
-    //len
-    //type
-    }*/
-
-    if (file->ext_len) {
-        struct tag_header th;
-        struct tag_strval *tv;
-        size_t data_len = sizeof *tv + file->ext_len - 1;
-        tv = (struct tag_strval *) alloca(data_len);
-
-        th.type = TT_STRING;
-        th.name_len = 1;
-        *th.name = TN_FILEFORMAT;
-        tv->len = file->ext_len;
-        memcpy(tv->str, file->ext, file->ext_len);
-
-        evbuffer_add(buf, &th, sizeof th);
-        evbuffer_add(buf, tv, data_len);
-    }
-
-    {
-        struct tag_header th;
-        th.type = TT_UINT32;
-        th.name_len = 1;
-        *th.name = TN_SOURCES;
-
-        evbuffer_add(buf, &th, sizeof th);
-        evbuffer_add(buf, &file->srcavail, sizeof file->srcavail);
-    }
-
-    {
-        struct tag_header th;
-        th.type = TT_UINT32;
-        th.name_len = 1;
-        *th.name = TN_COMPLETE_SOURCES;
-
-        evbuffer_add(buf, &th, sizeof th);
-        evbuffer_add(buf, &file->srccomplete, sizeof file->srccomplete);
-    }
+    add_string_tag(buf, TN_FILENAME, file->name, file->name_len);
+    add_int_tag(buf, TT_UINT64, TN_FILESIZE, &file->size, sizeof(file->size));
+    if (file->ext_len)
+        add_string_tag(buf, TN_FILEFORMAT, file->ext, file->ext_len);
+    add_int_tag(buf, TT_UINT32, TN_SOURCES, &file->srcavail, sizeof(file->srcavail));
+    add_int_tag(buf, TT_UINT32, TN_COMPLETE_SOURCES, &file->srccomplete, sizeof(file->srccomplete));
 
     if (file->rated_count > 0) {
+        uint32_t percent = file->srcavail ? (uint32_t) (100ULL * file->rated_count / file->srcavail) : 100;
         uint16_t data;
-        struct tag_header th;
-        th.type = TT_UINT16;
-        th.name_len = 1;
-        *th.name = TN_FILERATING;
 
-        // lo-byte: percentage rated this file
-        data = (100 * (uint8_t) ((float) file->srcavail / (float) file->rated_count)) << 8;
-        // hi-byte: average rating
+        // hi-byte: percentage of sources rated this file
+        data = (percent > 100 ? 100 : percent) << 8;
+        // lo-byte: average rating
         data += ((uint16_t) floor((double) file->rating / (double) file->rated_count + 0.5f) * 51) & 0xFF;
-
-        evbuffer_add(buf, &th, sizeof th);
-        evbuffer_add(buf, &data, sizeof data);
+        add_int_tag(buf, TT_UINT16, TN_FILERATING, &data, sizeof(data));
     }
 
     if (file->media_length) {
-        struct tag_header *th;
-        uint16_t name_len = sizeof(TNS_MEDIA_LENGTH) - 1;
-
-        size_t th_len = sizeof *th + name_len - 1;
-        th = (struct tag_header *) alloca(th_len);
-        th->type = TT_UINT32;
-        th->name_len = name_len;
-        memcpy(th->name, TNS_MEDIA_LENGTH, name_len);
-
-        evbuffer_add(buf, th, th_len);
-        evbuffer_add(buf, &file->media_length, sizeof file->media_length);
+        add_tag_header(buf, TT_UINT32, TNS_MEDIA_LENGTH, sizeof(TNS_MEDIA_LENGTH) - 1);
+        evbuffer_add(buf, &file->media_length, sizeof(file->media_length));
     }
-
     if (file->media_bitrate) {
-        uint16_t name_len = sizeof(TNS_MEDIA_BITRATE) - 1;
-        struct tag_header *th;
-        size_t th_len = sizeof *th + name_len - 1;
-        th = (struct tag_header *) alloca(th_len);
-        th->type = TT_UINT32;
-        th->name_len = name_len;
-        memcpy(th->name, TNS_MEDIA_BITRATE, name_len);
-
-        evbuffer_add(buf, th, th_len);
+        add_tag_header(buf, TT_UINT32, TNS_MEDIA_BITRATE, sizeof(TNS_MEDIA_BITRATE) - 1);
         evbuffer_add(buf, &file->media_bitrate, sizeof(file->media_bitrate));
     }
-
     if (file->media_codec_len) {
-        struct tag_header *th;
-        struct tag_strval *tv;
-        uint16_t name_len = sizeof(TNS_MEDIA_CODEC) - 1;
-        size_t th_len = sizeof(*th) + name_len - 1;
-        size_t tv_len = sizeof(*tv) + file->media_codec_len - 1;
-        th = (struct tag_header *) alloca(th_len);
-        tv = (struct tag_strval *) alloca(tv_len);
-
-        th->type = TT_UINT32;
-        th->name_len = name_len;
-        memcpy(th->name, TNS_MEDIA_CODEC, name_len);
-
-        tv->len = file->media_codec_len;
-        memcpy(tv->str, file->media_codec, file->media_codec_len);
-
-        evbuffer_add(buf, th, th_len);
-        evbuffer_add(buf, tv, tv_len);
+        add_tag_header(buf, TT_STRING, TNS_MEDIA_CODEC, sizeof(TNS_MEDIA_CODEC) - 1);
+        add_string(buf, file->media_codec, file->media_codec_len);
     }
 }

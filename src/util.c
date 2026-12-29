@@ -4,28 +4,37 @@
 #include <event2/util.h>
 #include "ed2k_proto.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
 int hex2bin(const char *src, unsigned char *dst, size_t dst_len)
 {
     size_t i;
     for (i = 0; i < dst_len; ++i) {
-        dst[i] = 0;
-        if (src[i] >= '0' && src[i] <= '9')
-            dst[i] = 16 * (src[i] - '0');
-        else if (src[i] >= 'a' && src[i] <= 'f')
-            dst[i] = 16 * (src[i] - 'a' + 10);
-        else if (src[i] >= 'A' && src[i] <= 'F')
-            dst[i] = 16 * (src[i] - 'A' + 10);
-        else
+        int hi, lo;
+
+        hi = hex_digit(src[i * 2]);
+        if (hi < 0)
+            return -1;
+        lo = hex_digit(src[i * 2 + 1]);
+        if (lo < 0)
             return -1;
 
-        if (src[i + 1] >= '0' && src[i + 1] <= '9')
-            dst[i] += src[i + 1] - '0';
-        else if (src[i + 1] >= 'a' && src[i + 1] <= 'f')
-            dst[i] += src[i + 1] - 'a' + 10;
-        else if (src[i + i] >= 'A' && src[i + 1] <= 'F')
-            dst[i] += src[i + 1] - 'A' + 10;
-        else
-            return -1;
+        dst[i] = (unsigned char) (hi * 16 + lo);
     }
 
     return 0;
@@ -57,25 +66,27 @@ void get_random_user_hash(unsigned char *hash)
 
 uint8_t get_ed2k_file_type(const char *type, size_t len)
 {
-    if (strncmp(FTS_AUDIO, type, len) == 0) {
-        return FT_AUDIO;
-    } else if (strncmp(FTS_VIDEO, type, len) == 0) {
-        return FT_VIDEO;
-    } else if (strncmp(FTS_IMAGE, type, len) == 0) {
-        return FT_IMAGE;
-    } else if (strncmp(FTS_DOCUMENT, type, len) == 0) {
-        return FT_DOCUMENT;
-    } else if (strncmp(FTS_PROGRAM, type, len) == 0) {
-        return FT_PROGRAM;
-    } else if (strncmp(FTS_ARCHIVE, type, len) == 0) {
-        return FT_ARCHIVE;
-    } else if (strncmp(FTS_CDIMAGE, type, len) == 0) {
-        return FT_CDIMAGE;
-    } else if (strncmp(FTS_EMULECOLLECTION, type, len) == 0) {
-        return FT_EMULECOLLECTION;
-    } else {
-        return FT_ANY;
+    static const struct {
+        const char *name;
+        uint8_t type;
+    } types[] = {
+            {FTS_AUDIO, FT_AUDIO},
+            {FTS_VIDEO, FT_VIDEO},
+            {FTS_IMAGE, FT_IMAGE},
+            {FTS_DOCUMENT, FT_DOCUMENT},
+            {FTS_PROGRAM, FT_PROGRAM},
+            {FTS_ARCHIVE, FT_ARCHIVE},
+            {FTS_CDIMAGE, FT_CDIMAGE},
+            {FTS_EMULECOLLECTION, FT_EMULECOLLECTION},
+    };
+    size_t i;
+
+    for (i = 0; i < ARRAY_SIZE(types); ++i) {
+        if (strlen(types[i].name) == len && 0 == memcmp(types[i].name, type, len))
+            return types[i].type;
     }
+
+    return FT_ANY;
 }
 
 const char *file_extension(const char *name, size_t len)
@@ -90,7 +101,8 @@ const char *file_extension(const char *name, size_t len)
         ext--;
     }
 
-    if (name == ext)
+    /* no dot at all or only a leading one */
+    if (ext <= name)
         ext = NULL;
     else
         ext++;
@@ -98,19 +110,47 @@ const char *file_extension(const char *name, size_t len)
     return ext;
 }
 
-int token_bucket_update(struct token_bucket *bucket, double max_tokens)
+size_t copy_str(char *dst, size_t dst_size, const char *src)
+{
+    evutil_snprintf(dst, dst_size, "%s", src);
+    return strlen(dst);
+}
+
+void msec_to_timeval(int msec, struct timeval *tv)
+{
+    tv->tv_sec = msec / 1000;
+    tv->tv_usec = (msec % 1000) * 1000;
+}
+
+size_t get_cpu_count(void)
+{
+#ifdef _WIN32
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    return info.dwNumberOfProcessors;
+#else
+    long count = sysconf(_SC_NPROCESSORS_ONLN);
+    return count > 0 ? (size_t) count : 1;
+#endif
+}
+
+bool token_bucket_update(struct token_bucket *bucket, double max_tokens)
 {
     time_t now = time(NULL);
     time_t passed = now - bucket->last_update;
+
+    // system clock may be set back
+    if (passed < 0)
+        passed = 0;
 
     bucket->last_update = now;
     bucket->tokens += passed * max_tokens;
     if (bucket->tokens > max_tokens)
         bucket->tokens = max_tokens;
     if (bucket->tokens < 1.0) {
-        return 0;
+        return false;
     } else {
         bucket->tokens -= 1.0;
-        return 1;
+        return true;
     }
 }

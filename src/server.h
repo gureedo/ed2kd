@@ -1,15 +1,15 @@
-#ifndef ED2KD_SERVER_H
-#define ED2KD_SERVER_H
+#pragma once
 
 /**
 @file server.h General server configuration variables and routines
 */
 
+#include <stdbool.h>
 #include <stdint.h>
-#include <pthread.h>
-#include <sys/time.h>
+#include <threads.h>
+#include <event2/util.h> /* struct timeval */
 #include "job.h"
-#include "atomic.h"
+#include <stdatomic.h>
 
 struct event_base;
 struct evconnlistener;
@@ -20,7 +20,8 @@ struct client;
 #define MAX_SERVER_NAME_LEN        64
 #define MAX_SERVER_DESCR_LEN            64
 #define MAX_SEARCH_FILES                200
-#define MAX_UNCOMPRESSED_PACKET_SIZE    300*1024
+#define MAX_SEARCH_NODES                256
+#define MAX_PACKET_SIZE                 (300*1024)
 
 struct server_config {
     /* listen ip address */
@@ -78,7 +79,7 @@ struct server_config {
     size_t max_searches_limit;
 
     /* allow lowid clients flag */
-    unsigned allow_lowid:1;
+    bool allow_lowid:1;
 };
 
 struct server_instance {
@@ -93,20 +94,20 @@ struct server_instance {
     /* working threads count */
     size_t thread_count;
     /* connected users count */
-    atomic_uint32_t user_count;
+    _Atomic(uint32_t) user_count;
     /* shared files count */
-    atomic_uint32_t file_count;
+    _Atomic(uint32_t) file_count;
     /* lowid counter */
-    atomic_uint32_t lowid_counter;
+    _Atomic(uint32_t) lowid_counter;
 
     /* termination flag */
-    atomic_uint32_t terminate;
+    _Atomic(uint32_t) terminate;
     /* job queue mutex */
-    pthread_mutex_t job_mutex;
+    mtx_t job_mutex;
     /* job access condition */
-    pthread_cond_t job_cond;
+    cnd_t job_cond;
     /* job queue */
-    struct job_queue jqueue;
+    struct job *jqueue;
 
     /* common timeval for port check timeout */
     const struct timeval *portcheck_timeout_tv;
@@ -119,9 +120,9 @@ extern struct server_instance g_srv;
 /**
 @brief loads server configuration from given file
 @param path full or relative path to configuration file
-@return non-zero on success
+@return true on success
 */
-int server_load_config(const char *path);
+bool server_load_config(const char *path);
 
 /**
 @brief frees server configuration
@@ -130,9 +131,9 @@ void server_free_config(void);
 
 /**
 @brief start main loop and accept incoming connections
-@return non-zero on success
+@return true on success
 */
-int server_listen(void);
+bool server_listen(void);
 
 /**
 @brief breaks all running event loops
@@ -143,17 +144,22 @@ void server_stop(void);
 @param arg
 @return
 */
-void *server_base_worker(void *arg);
+int server_base_worker(void *arg);
 
 /**
 @param ctx
 @return
 */
-void *server_job_worker(void *ctx);
+int server_job_worker(void *ctx);
 
 /**
 @param job
 */
 void server_add_job(struct job *job);
 
-#endif // ED2KD_SERVER_H
+/**
+@brief process all complete packets received from client
+*/
+void server_read(struct client *clnt);
+
+void server_event(struct client *clnt, short events);

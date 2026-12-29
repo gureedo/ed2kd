@@ -1,0 +1,20 @@
+[settings]
+build_type=Release
+
+[conf]
+# hardening, libraries included; some of these are on by default, but do not depend on that
+# - stack cookies (/GS), control flow guard (/guard:cf)
+# - ASLR (/DYNAMICBASE, /HIGHENTROPYVA), DEP (/NXCOMPAT), CET shadow stack (/CETCOMPAT)
+{% set arch = detect_api.detect_arch() %}
+{% set cflags = ["/GS", "/guard:cf"] %}
+{% set ldflags = ["/guard:cf", "/DYNAMICBASE", "/NXCOMPAT"] %}
+{% if arch != "x86" %}
+{% set ldflags = ldflags + ["/HIGHENTROPYVA"] %}
+{% endif %}
+{% if arch in ("x86", "x86_64") %}
+{% set ldflags = ldflags + ["/CETCOMPAT"] %}
+{% endif %}
+tools.build:cflags+={{ cflags }}
+tools.build:cxxflags+={{ cflags }}
+# /DEBUG turns off dropping of unused code by default, so turn it back on
+tools.build:exelinkflags={{ ["/DEBUG", "/OPT:REF", "/OPT:ICF"] + ldflags }}
