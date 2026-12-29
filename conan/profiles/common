@@ -9,6 +9,10 @@ sqlite3/*:enable_fts5=True
 sqlite3/*:omit_load_extension=True
 sqlite3/*:build_executable=False
 
+[tool_requires]
+# no system CMake needed, for ed2kd and the libraries built from source (not for cmake itself)
+!cmake/*: cmake/[>=3.31 <5]
+
 [conf]
 # do not reuse libraries built with other flags
 tools.info.package_id:confs=["tools.build:cflags", "tools.build:cxxflags"]
